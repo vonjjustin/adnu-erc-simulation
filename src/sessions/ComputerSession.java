@@ -239,4 +239,3 @@ public class ComputerSession {
         return List.copyOf(actionHistory);
     }
 }
-
