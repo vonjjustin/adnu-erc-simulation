@@ -59,10 +59,10 @@ public class Transaction{
         if (status == TransactionStatus.PAID) {
             throw new IllegalStateException("Transaction " + transactionId + " has already been paid. The student will not be charged twice.");
         }
-        if (charges.isEmplty()) {
+        if (charges.isEmpty()) {
             throw new IllegalStateException("Transaction " + transactionId + "has no charges to pay.");
         }
-        double total = calculateTotal;
+        double total = calculateTotal();
         if (amountTendered < total) {
             throw new IllegalArgumentException(String.format(
                     "Insufficient payment: PHP %.2f tendered, PHP %.2f due.", amountTendered, total));
