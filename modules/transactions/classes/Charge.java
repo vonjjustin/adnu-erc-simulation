@@ -1,4 +1,6 @@
-package moodules.transactions;
+package moodules.transactions.classes;
+
+import modules.transactions.enums.*;
 
 abstract class Charge {
     private final String chargeId;

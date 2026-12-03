@@ -1,4 +1,4 @@
-package moodules.transactions;
+package moodules.transactions.classes;
 
 import java.util.ArrayList;
 import modules.transactions.enums.*;
