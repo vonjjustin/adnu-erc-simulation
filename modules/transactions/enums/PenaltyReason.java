@@ -1,7 +1,7 @@
 package modules.transactions.enums;
 
 public enum PenaltyReason {
-    OVERTIME("Exceed 2 Hours of Use", 20.00)
+    OVERTIME("Exceed 2 Hours of Use", 20.00);
 
     private final String label;
     private final double amount;

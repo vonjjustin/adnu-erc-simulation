@@ -1,4 +1,4 @@
-package moodules.transactions.classes;
+package modules.transactions.classes;
 
 import java.util.ArrayList;
 import modules.transactions.enums.*;
@@ -7,6 +7,7 @@ public class Transaction{
     private final String transactionId;
     private final Student student;
     private final ArrayList<Charge> charges = new ArrayList<>();
+    private final TransactionStatus status;
     private double totalPaid;
 
     public Transaction(String transactionId, Student student) { //constructor
@@ -101,10 +102,6 @@ public class Transaction{
  
     public Student getStudent() {
         return student;
-    }
- 
-    public PaymentMethod getPaymentMethod() {
-        return paymentMethod;
     }
  
     public TransactionStatus getStatus() {

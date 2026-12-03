@@ -1,5 +1,5 @@
 /** A charge for buying paper (by sheet or by bundle, depending on the official table). */
-package moodules.transactions.classes;
+package modules.transactions.classes;
 
 import modules.transactions.enums.*;
 

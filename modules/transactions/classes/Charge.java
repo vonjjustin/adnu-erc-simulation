@@ -1,4 +1,4 @@
-package moodules.transactions.classes;
+package modules.transactions.classes;
 
 import modules.transactions.enums.*;
 
