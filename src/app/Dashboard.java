@@ -13,8 +13,10 @@ public class Dashboard {
     private static final String YELLOW = "\u001B[93m";
     private static final String MAGENTA = "\u001B[95m";
     private static final String WHITE = "\u001B[97m";
+    public static final String BLUE = "\u001B[34m";
     private static final String RESET = "\u001B[0m";
     private static final String BOLD = "\u001B[1m";
+    
     
     private static final int CLOCK_ROW = 4;
     private static final int SCREEN_WIDTH = 56;
@@ -25,39 +27,55 @@ public class Dashboard {
     }
     
     private void displayLiveClock() throws InterruptedException {
-        DateTimeFormatter format = DateTimeFormatter.ofPattern("  | EEEE, MMMM dd, yyyy | hh:mm:ss a");
-    
+        DateTimeFormatter format =
+            DateTimeFormatter.ofPattern("| EEEE, MMMM dd, yyyy | hh:mm:ss a");
+            
+        String line = WHITE + "=".repeat(SCREEN_WIDTH) + RESET;
+        
         while (!Thread.currentThread().isInterrupted()) {
     
-            ZonedDateTime currentTime = ZonedDateTime.now(ZoneId.of("Asia/Manila"));
+            ZonedDateTime currentTime =
+                ZonedDateTime.now(ZoneId.of("Asia/Manila"));
     
-            String clockText =
-                currentTime.format(format)
-                + " | " + GREEN + BOLD + "OPEN" + RESET + " |";
-
-            // Save current cursor position
+            String timeLine =
+                " " + currentTime.format(format)
+                + " | " + GREEN + BOLD + "OPEN" + RESET;
+    
+            String statusLine =
+                "  | " + GREEN + BOLD + "Available" + RESET
+                + " | " + RED + BOLD + "Occupied" + RESET
+                + " | " + YELLOW + BOLD + "Maintenance" + RESET
+                + " | " + MAGENTA + BOLD + "Overdue" + RESET + " |";
+    
             System.out.print("\u001B[s");
-
-            // Move to clock position
-            System.out.print("\u001B[" + CLOCK_ROW + ";1H");
-
-            // Clear clock line
-            System.out.print("\u001B[2K");
-
-            // Display updated time
-            System.out.print(clockText);
-
-            System.out.flush();
-
-            // Restore cursor position
-            System.out.print("\u001B[u");
     
+            System.out.print("\u001B[" + CLOCK_ROW + ";1H");
+            System.out.print("\u001B[2K");
+            System.out.print(timeLine);
+    
+            // Row 5: Line below time
+            System.out.print("\u001B[" + (CLOCK_ROW + 1) + ";1H");
+            System.out.print("\u001B[2K");
+            System.out.print(line);
+    
+            // Row 6: Status legend
+            System.out.print("\u001B[" + (CLOCK_ROW + 2) + ";1H");
+            System.out.print("\u001B[2K");
+            System.out.print(statusLine);
+    
+            // Row 7: Line below status legend
+            System.out.print("\u001B[" + (CLOCK_ROW + 3) + ";1H");
+            System.out.print("\u001B[2K");
+            System.out.print(line);
+    
+            System.out.flush();
+    
+            System.out.print("\u001B[u");
             System.out.flush();
     
             Thread.sleep(1000);
-        }
     }
-
+}
 
     public void startLiveClock() {
     
@@ -89,6 +107,7 @@ public class Dashboard {
         System.out.println(" ");
 
         // COMPUTER LAYOUT
+        System.out.println("\n\n");
         computerLayout.displayLayout();
 
         // MAIN MENU
@@ -99,17 +118,20 @@ public class Dashboard {
     }
     
     public void displayMenu() {
-        System.out.println("\n" + CYAN + BOLD + "                      MAIN MENU" + RESET);
+        System.out.println("========================================================");
+        System.out.println(CYAN + BOLD + "                      MAIN MENU" + RESET);
 
         System.out.println("========================================================");
     
         // First row
         System.out.printf(
             "%-32s %-32s%n",
-            "[1] Computer Sessions",
-            "[2] Document Services"
+            CYAN + BOLD +  "[1] Computer Sessions" + RESET,
+            CYAN + BOLD + "           [2] Document Services" + RESET
         );
     
+        System.out.println("========================================================"); 
+        
         // Second row
         System.out.printf(
             "%-32s %-32s%n",
@@ -123,9 +145,6 @@ public class Dashboard {
             "[5] System Reports",
             "[0] Exit System"
         );
-    
-        System.out.println(
-            "========================================================");
     
         // Separate simulated clock option
         System.out.printf(
