@@ -63,7 +63,7 @@ public class Transaction{
  
     public double calculateTotal() {
         double total = 0.0;
-        for (Charge c : charges) {
+        for (Chargeable c : charges) {
             total += c.calculateCost();
         }
         return total;

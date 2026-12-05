@@ -1,7 +1,9 @@
 package Transactions;
+interface Chargeable {
+    double calculateCost();
+}
 
-
-public abstract class Charge {
+public abstract class Charge implements Chargeable {
     private final String chargeId;
     private final String description;
     
@@ -21,7 +23,7 @@ public abstract class Charge {
         return description;
     }
  
-    /** Each child class computes its own amount from its own fields. */
+    @Override
     public abstract double calculateCost();
 }
 
