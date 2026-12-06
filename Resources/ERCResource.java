@@ -1,6 +1,13 @@
 package Resources;
 
 public abstract class ERCResource {
+
+    public enum ResourceStatus {
+        AVAILABLE,
+        IN_USE,
+        MAINTENANCE
+    }
+
     private String resourceID;      //computer ID
     private volatile ResourceStatus status;  //computer condition
     
