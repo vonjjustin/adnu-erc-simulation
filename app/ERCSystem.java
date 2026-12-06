@@ -1,6 +1,8 @@
 package app;
 
 import Resources.*;
+import Resources.*;
+import Resources.ComputerLayout;
 import Sessions.*;
 import Transactions.*;
 import Transactions.Penalty.PenaltyReason;

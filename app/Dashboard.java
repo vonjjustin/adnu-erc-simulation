@@ -1,8 +1,10 @@
 package app;
 
 import Resources.Computer;
+import Resources.ComputerLayout;
 import Sessions.ComputerSession;
 import java.util.Locale;
+import java.util.List;
 import java.util.Scanner;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -198,9 +200,51 @@ public class Dashboard {
         output.append("\u001B[").append(row).append(";1H\u001B[2K").append(text);
     }
 
-    private void appendComputerRows(StringBuilder output, ComputerLayout computerLayout) {
-        String[] rows = computerLayout.getDisplayRows(system.sessions, system.sessionNow());
-        for (int i = 0; i < rows.length; i++) appendRow(output, SEAT_ROW + 2 * i, rows[i]);
+
+    // Generate computer layout with overdue status and formatting
+    private String[] getDisplayRows(
+            ComputerLayout computerLayout,
+            List<ComputerSession> sessions,
+            LocalDateTime now) {
+
+        String[] rows = computerLayout.getPinnedLayoutRows();
+
+        for (ComputerSession session : sessions) {
+            if (session.getActualTimeOut() == null
+                    && session.isOverdue(now)) {
+
+                String seat = String.format(
+                    "%02d", session.getComputer().getSeatNumber());
+
+                for (int i = 0; i < rows.length; i++) {
+                    rows[i] = rows[i].replace(
+                        BOLD + RED + seat + RESET,
+                        BOLD + MAGENTA + seat + RESET
+                    );
+                }
+            }
+        }
+
+        for (int i = 0; i < rows.length; i++) {
+            rows[i] = rows[i]
+                .replace("]      [", "]            [")
+                .replace("] [", "][")
+                .stripTrailing()
+                .replace("[" + BOLD, WHITE + "[" + BOLD)
+                .replace(RESET + "]", RESET + WHITE + "]" + RESET);
+        }
+
+        return rows;
+    }
+
+    private void appendComputerRows(
+            StringBuilder output, ComputerLayout computerLayout) {
+
+        String[] rows = getDisplayRows(
+            computerLayout, system.sessions, system.sessionNow());
+
+        for (int i = 0; i < rows.length; i++)
+            appendRow(output, SEAT_ROW + 2 * i, rows[i]);
     }
 
     void refreshComputerLayout(ComputerLayout computerLayout) {
