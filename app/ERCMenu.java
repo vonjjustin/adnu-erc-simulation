@@ -204,38 +204,98 @@ public class ERCMenu {
         }
     }
 
+
     private void paperPurchase() {
         if (!serviceOpen()) return;
+
         PaperSize[] sizes = PaperSize.values();
         String[][] rows = new String[sizes.length + 1][];
+
         for (int i = 0; i < sizes.length; i++) {
             PaperSize size = sizes[i];
-            rows[i] = new String[]{"[" + (i+1) + "]", size.getLabel(), money(size.getPricePerUnit()), String.valueOf(size.getSheetsPerBundle()), money(size.getBundlePrice())};
+
+            rows[i] = new String[]{
+                "[" + (i + 1) + "]",
+                size.getLabel(),
+                String.valueOf(size.getSheetsPerBundle()),
+                money(size.getBundlePrice())
+            };
         }
-        rows[sizes.length] = new String[]{"[0]", "Back", "-", "-", "-"};
-        table("PAPER PURCHASE", new String[]{"Option", "Paper Size", "Per Sheet", "Bundle Sheets", "Per Bundle"}, rows);
+
+        rows[sizes.length] = new String[]{
+            "[0]", "Back", "-", "-"
+        };
+
+        table("PAPER PURCHASE",
+            new String[]{
+                "Option", "Paper Size",
+                "Bundle Sheets", "Per Bundle"
+            }, rows);
+
         int choice = number("Select paper size: ");
+
         if (back(choice)) return;
-        if (choice < 1 || choice > sizes.length) { error("Invalid paper size."); return; }
-        PaperSize size = sizes[choice-1];
+
+        if (choice < 1 || choice > sizes.length) {
+            error("Invalid paper size.");
+            return;
+        }
+
+        PaperSize size = sizes[choice - 1];
+
         screen();
-        table("PURCHASE UNIT - " + size.getLabel(), new String[]{"Option", "Unit", "Price"},
-            new String[]{"[1]", "Individual sheet", money(size.getPricePerUnit())},
-            new String[]{"[2]", "Bundle (" + size.getSheetsPerBundle() + " sheets)", money(size.getBundlePrice())}, new String[]{"[0]", "Back", "-"});
-        int unit = number("Select purchase unit: ");
-        if (back(unit)) return;
-        if (unit != 1 && unit != 2) { error("Invalid purchase unit."); return; }
-        int quantity = number(unit == 1 ? "Number of sheets (0 to cancel): " : "Number of bundles (0 to cancel): ");
-        if (back(quantity)) return;
-        if (quantity < 1) { error("Quantity must be positive."); return; }
-        screen();
+
         if (!serviceOpen()) return;
-        Student student = readStudent();
-        if (student == null || !serviceOpen()) return;
-        Transaction transaction = system.createTransaction(student, new PaperPurchase(system.nextChargeId("PAPER"), size, quantity, unit == 2));
-        if (!collectPayment(transaction, true)) { transaction.cancel(); error("Paper purchase cancelled."); return; }
+
+        table("PAPER PURCHASE",
+            new String[]{
+                "Paper Size", "Bundle Sheets", "Per Bundle"
+            },
+            new String[]{
+                size.getLabel(),
+                String.valueOf(size.getSheetsPerBundle()),
+                money(size.getBundlePrice())
+            });
+
+        int quantity = number(
+            "Number of bundles (0 to cancel): "
+        );
+
+        if (back(quantity)) return;
+
+        if (quantity < 1) {
+            error("Quantity must be positive.");
+            return;
+        }
+
         screen();
-        success("Paper purchase completed. Select YES in Document Services to continue with a service.");
+
+        if (!serviceOpen()) return;
+
+        Student student = readStudent();
+
+        if (student == null || !serviceOpen()) return;
+
+        Transaction transaction = system.createTransaction(
+            student,
+            new PaperPurchase(
+                system.nextChargeId("PAPER"),
+                size,
+                quantity
+            )
+        );
+
+        if (!collectPayment(transaction, true)) {
+            transaction.cancel();
+            error("Paper purchase cancelled.");
+            return;
+        }
+
+        screen();
+
+        success("Paper purchase completed. Select YES in "
+            + "Document Services to continue with a service.");
+
         receipt(transaction);
     }
 
@@ -293,8 +353,24 @@ public class ERCMenu {
                 rows.add(new String[]{"Rate Per Page", money(service.calculateCost() / service.getPageCount())});
             } else if (charge instanceof PaperPurchase) {
                 PaperPurchase paper = (PaperPurchase) charge;
-                long sheets = paper.isByBundle() ? (long)paper.getQuantity()*paper.getPaperSize().getSheetsPerBundle() : paper.getQuantity();
-                rows.add(new String[]{"Sheets Purchased", String.valueOf(sheets)});
+
+                rows.add(new String[]{
+                    "Bundles Purchased",
+                    String.valueOf(paper.getQuantity())
+                });
+
+                rows.add(new String[]{
+                    "Price Per Bundle",
+                    money(paper.getPaperSize().getBundlePrice())
+                });
+
+                long sheets = (long) paper.getQuantity()
+                    * paper.getPaperSize().getSheetsPerBundle();
+
+                rows.add(new String[]{
+                    "Sheets Purchased",
+                    String.valueOf(sheets)
+                });
             }
         }
         rows.add(new String[]{"Total Cost", money(tx.calculateTotal())});
@@ -402,13 +478,13 @@ public class ERCMenu {
                     if (tx.getStatus() == TransactionStatus.PAID) serviceRevenue += service.calculateCost();
                 } else if (charge instanceof PaperPurchase) {
                     PaperPurchase paper = (PaperPurchase) charge;
-                    papers.add(new String[]{tx.getTransactionId(), tx.getStudent().getStudentId(), paper.getPaperSize().getLabel(), paper.getQuantity() + (paper.isByBundle()? " bundle(s)":" sheet(s)"), money(paper.calculateCost()), tx.getStatus().name()});
+                    papers.add(new String[]{tx.getTransactionId(), tx.getStudent().getStudentId(), paper.getPaperSize().getLabel(), String.valueOf(paper.getQuantity()), money(paper.calculateCost()), tx.getStatus().name()});
                     if (tx.getStatus() == TransactionStatus.PAID) paperRevenue += paper.calculateCost();
                 }
             }
         }
         table("DOCUMENT SERVICES REPORT - ALL RECORDS", new String[]{"Transaction", "Student ID", "Service", "Date", "Pages", "Cost", "Status"}, services.toArray(new String[0][]));
-        table("PAPER PURCHASE REPORT", new String[]{"Transaction", "Student ID", "Paper", "Quantity", "Cost", "Status"}, papers.toArray(new String[0][]));
+        table("PAPER PURCHASE REPORT", new String[]{"Transaction", "Student ID", "Paper", "Bundles", "Cost", "Status"}, papers.toArray(new String[0][]));
         table("DOCUMENT SERVICES SUMMARY", new String[]{"Service Revenue", "Paper Revenue", "Total Collected"}, new String[]{money(serviceRevenue), money(paperRevenue), money(serviceRevenue+paperRevenue)});
     }
 }
