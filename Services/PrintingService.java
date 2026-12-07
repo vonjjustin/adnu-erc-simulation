@@ -1,73 +1,43 @@
-package Services;
+package services;
 
 public class PrintingService extends DocumentService {
-
+    public enum ColorCoverage { NONE, MINIMUM, HALF, FULL }
     public static final String NONE = "NONE", MINIMUM = "MINIMUM", HALF = "HALF", FULL = "FULL";
-    private static final double BW_RATE = 2.00, COLORED_MINIMUM_RATE = 3.00, COLORED_HALF_RATE = 6.00, COLORED_FULL_RATE = 10.00;
+    private static final double BLACK_AND_WHITE_RATE = 2.00, COLORED_MINIMUM_RATE = 3.00, COLORED_HALF_RATE = 6.00, COLORED_FULL_RATE = 10.00;
+    private final ColorMode printingType;
+    private final ColorCoverage colorCoverage;
 
-    private String printType;
-    private String printCoverage;
-
-    public PrintingService(String chargeId, String printType, String printCoverage, int pageCount) {
-        super(chargeId, "Printing", pageCount);
-
-        this.printType = BLACK_AND_WHITE;
-        this.printCoverage = NONE;
-
-        String error = setPrintOptions(printType, printCoverage);
-
-        if (!error.isEmpty()) {
-            System.out.println(error);
-        }
+    public PrintingService(String chargeId, String printingType, String colorCoverage, int pageCount) {
+        this(chargeId, printingType, colorCoverage, pageCount, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Manila")));
     }
 
-    public final String setPrintOptions(String printType, String printCoverage) {
+    public PrintingService(String chargeId, String printingType, String colorCoverage, int pageCount, java.time.LocalDate serviceDate) {
+        super(chargeId, "Printing", pageCount, serviceDate);
+        String coverage = BLACK_AND_WHITE.equals(printingType) ? NONE : colorCoverage;
+        rateFor(printingType, coverage);
 
-        if (BLACK_AND_WHITE.equals(printType)) {
-            this.printType = printType;
-            this.printCoverage = NONE;
-            return "";
-        }
-
-        if (COLORED.equals(printType)) {
-            if (MINIMUM.equals(printCoverage) || HALF.equals(printCoverage) || FULL.equals(printCoverage)) {
-
-                this.printType = printType;
-                this.printCoverage = printCoverage;
-                return "";
-            }
-
-            return "Colored printing needs MINIMUM, HALF, or FULL.";
-        }
-
-        return "Printing type must be BLACK_AND_WHITE or COLORED.";
+        this.printingType = ColorMode.valueOf(printingType);
+        this.colorCoverage = ColorCoverage.valueOf(coverage);
     }
 
-    public String getPrintType() {
-        return printType;
+    public String getPrintingType() { 
+        return printingType.name(); 
     }
 
-    public String getPrintCoverage() {
-        return printCoverage;
+    public String getColorCoverage() { 
+        return colorCoverage.name(); 
     }
 
-    public double getRate() {
-        if (BLACK_AND_WHITE.equals(printType)) {
-            return BW_RATE;
-        } 
-        else if (MINIMUM.equals(printCoverage)) {
-            return COLORED_MINIMUM_RATE;
-        } 
-        else if (HALF.equals(printCoverage)) {
-            return COLORED_HALF_RATE;
-        } 
-        else {
-            return COLORED_FULL_RATE;
-        }
+    public static double rateFor(String type, String coverage) {
+        if (BLACK_AND_WHITE.equals(type)) return BLACK_AND_WHITE_RATE;
+        if (!COLORED.equals(type)) throw new IllegalArgumentException("Printing type must be BLACK_AND_WHITE or COLORED.");
+        if (MINIMUM.equals(coverage)) return COLORED_MINIMUM_RATE;
+        if (HALF.equals(coverage)) return COLORED_HALF_RATE;
+        if (FULL.equals(coverage)) return COLORED_FULL_RATE;
+
+        throw new IllegalArgumentException("Colored printing needs MINIMUM, HALF, or FULL.");
     }
 
     @Override
-    public double calculateCost() {
-        return getRate() * getQuantity();
-    }
+    public double getRate() { return rateFor(printingType.name(), colorCoverage.name()); }
 }

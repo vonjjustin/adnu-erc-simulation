@@ -1,28 +1,18 @@
-package Resources;
+package resources;
 
 public class Printer extends ERCResource {
-    //constructor
-    public Printer(String resourceID) {
-        super(resourceID);
+    public Printer(String resourceId) {
+        super(resourceId);
     }
-    
-    //default printer being used
-    public boolean startPrint(int choice) {
-        if (!isAvailable()) {
-            return false;
-        }
-        
-        updateStatus(ResourceStatus.IN_USE);
-        return true;
+
+    public boolean startPrint() { 
+        return acquire(); 
     }
-    
-    //To mark printer as available after service
-    public void finishPrint() {
-        if (getStatus() == ResourceStatus.IN_USE) {
-            updateStatus(ResourceStatus.AVAILABLE);
-        }
+
+    public void finishPrint() { 
+        release(); 
     }
-    
+
     @Override
     public String getResourceType() {
         return "Printer";

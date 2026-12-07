@@ -1,4 +1,4 @@
-package Sessions;
+package sessions;
 
 import java.time.LocalDateTime;
 
@@ -7,7 +7,8 @@ public abstract class SessionAction {
     private final LocalDateTime actionTime;
 
     public SessionAction(String actionId, LocalDateTime actionTime) {
-        this.actionId = actionId;
+        if (actionId == null || actionId.isBlank() || actionTime == null) throw new IllegalArgumentException("Action ID and time are required.");
+        this.actionId = actionId.trim();
         this.actionTime = actionTime;
     }
 

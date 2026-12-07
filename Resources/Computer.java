@@ -1,35 +1,43 @@
-package Resources;
+package resources;
 
 public class Computer extends ERCResource {
-    private int seatNumber;
-    
-    //constructor
-    public Computer(String resourceID, int seatNumber) {
-        super(resourceID);  //from ERCResource abstract class
+    private final int seatNumber;
+    private Object sessionOwner;
+
+    public Computer(String resourceId, int seatNumber) {
+        super(resourceId);
+        if (seatNumber < 1 || seatNumber > ComputerInventory.TOTAL_COMPUTERS) {
+            throw new IllegalArgumentException("Invalid seat number.");
+        }
         this.seatNumber = seatNumber;
     }
-    
-    public boolean occupyComputer() {
-        //checks if the computer is available
-        if (!isAvailable()) {
-            return false;
-        }
-        
-        //to update computer as IN_USE
-        updateStatus(ResourceStatus.IN_USE);
+
+    public boolean occupyComputer() { 
+        return acquire(); 
+    }
+
+    public synchronized void releaseComputer() {
+        if (sessionOwner != null) throw new IllegalStateException("End the owning session first.");
+        release();
+    }
+
+    public synchronized boolean occupyForSession(Object owner) {
+        java.util.Objects.requireNonNull(owner);
+        if (!acquire()) return false;
+        sessionOwner = owner;
         return true;
     }
-    
-    public void releaseComputer() {
-        if (getStatus() == ResourceStatus.IN_USE) {
-            updateStatus(ResourceStatus.AVAILABLE);
-        }
+
+    public synchronized void releaseForSession(Object owner) {
+        if (owner == null || owner != sessionOwner) throw new IllegalStateException("Not the owning session.");
+        sessionOwner = null;
+        release();
     }
-    
+
     public int getSeatNumber() {
         return seatNumber;
     }
-    
+
     @Override
     public String getResourceType() {
         return "Computer";

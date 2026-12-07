@@ -1,4 +1,4 @@
-package Resources;
+package resources;
 
 public abstract class ERCResource {
 
@@ -8,47 +8,50 @@ public abstract class ERCResource {
         MAINTENANCE
     }
 
-    private String resourceID;      //computer ID
-    private volatile ResourceStatus status;  //computer condition
-    
-    //constructor
-    public ERCResource(String resourceID) {
-        this.resourceID = resourceID;
+    private final String resourceId;
+    private volatile ResourceStatus status;
+
+    public ERCResource(String resourceId) {
+        if (resourceId == null || resourceId.isBlank() || resourceId.length() > 64 || resourceId.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Invalid resource ID.");
+        }
+        this.resourceId = resourceId.trim();
         this.status = ResourceStatus.AVAILABLE;
     }
-    
-    //to check if the computer is available
+
     public boolean isAvailable() {
         return status == ResourceStatus.AVAILABLE;
     }
-    
-    //to mark resource as under maintenance
-    public void setMaintenance() {
+
+    public synchronized void setMaintenance() {
         if (status == ResourceStatus.IN_USE) throw new IllegalStateException("Resource is currently in use.");
         status = ResourceStatus.MAINTENANCE;
     }
-    
-    //to mark resource available
-    public void setAvailable() {
+
+    public synchronized void setAvailable() {
         if (status == ResourceStatus.IN_USE) throw new IllegalStateException("Resource is currently in use.");
         status = ResourceStatus.AVAILABLE;
     }
-    
-    //getter for resourceID
-    public String getResourceID() {
-        return resourceID;
+
+    public String getResourceId() {
+        return resourceId;
     }
-    
-    //getter for status
+
     public ResourceStatus getStatus() {
         return status;
     }
-    
-    //allow subclasses to update the status of computer
-    protected void updateStatus(ResourceStatus status) {
-        this.status = status;
+
+    protected synchronized boolean acquire() {
+        if (!isAvailable()) return false;
+        status = ResourceStatus.IN_USE;
+        return true;
     }
-    
-    //abstract method to determine if computer or printer
+
+    protected synchronized void release() {
+        if (status == ResourceStatus.IN_USE) {
+            status = ResourceStatus.AVAILABLE;
+        }
+    }
+
     public abstract String getResourceType();
 }

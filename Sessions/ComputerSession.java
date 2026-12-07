@@ -1,13 +1,13 @@
-package Sessions;
+package sessions;
 
-import Resources.Computer;
-import Resources.Student;
-import Transactions.Penalty.PenaltyReason;
+import resources.Computer;
+import resources.Student;
+import transactions.Penalty.PenaltyReason;
 
 import java.time.LocalDateTime;
+import java.time.Duration;
 import java.time.LocalTime;
 import java.time.DayOfWeek;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -16,90 +16,71 @@ public class ComputerSession {
     private final String sessionId;
     private final Student student;
     private Computer computer;
+    private final Object ownershipToken = new Object();
+    public enum SessionStatus { ACTIVE, EXPIRED, OVERDUE, COMPLETED }
 
-    private final LocalDateTime timeIn;
-    private LocalDateTime currentSeatTimeIn;
-    private LocalDateTime expectedTimeOut;
-    private LocalDateTime actualTimeOut;
+    private final LocalDateTime startTime;
+    private LocalDateTime currentSeatStartTime;
+    private LocalDateTime scheduledEndTime;
+    private LocalDateTime endTime;
     private LocalDateTime lastEventTime;
-    private LocalDateTime timerStart;
 
-    private final ArrayList<SessionAction> actionHistory;
+    private final List<SessionAction> actionHistory = new ArrayList<>();
 
-    private static final int SESSION_HOURS = 2;
-
+    public static final int SESSION_MINUTES = 120;
     private static final LocalTime OPENING_TIME = LocalTime.of(9, 0);
-
     private static final LocalTime CLOSING_TIME = LocalTime.of(18, 0);
 
-    // Starts a new session
-    public ComputerSession(String sessionId, Student student, Computer computer, LocalDateTime timeIn) {
+    public static boolean isOpen(LocalDateTime time) {
+        return time.getDayOfWeek() != DayOfWeek.SUNDAY && !time.toLocalTime().isBefore(OPENING_TIME) && time.toLocalTime().isBefore(CLOSING_TIME);
+    }
+
+    private LocalDateTime calculateDeadline(LocalDateTime eventTime) {
+        LocalDateTime proposed = eventTime.plusMinutes(SESSION_MINUTES);
+        LocalDateTime closing = startTime.toLocalDate().atTime(CLOSING_TIME);
+        return proposed.isAfter(closing) ? closing : proposed;
+    }
+
+    public ComputerSession(String sessionId, Student student, Computer computer, LocalDateTime startTime) {
         Objects.requireNonNull(student);
         Objects.requireNonNull(computer);
-        Objects.requireNonNull(timeIn);
+        Objects.requireNonNull(startTime);
 
-        if (timeIn.getDayOfWeek() == DayOfWeek.SUNDAY
-            || timeIn.toLocalTime().isBefore(OPENING_TIME)
-            || !timeIn.toLocalTime().isBefore(CLOSING_TIME)) {
-
+        if (!isOpen(startTime)) {
             throw new IllegalStateException("The ERC is currently closed.");
         }
 
-        if (!computer.isAvailable()) {
-            throw new IllegalStateException("Computer is not available.");
-        }
-
-        this.sessionId = sessionId;
+        if (sessionId == null || sessionId.isBlank()) throw new IllegalArgumentException("Session ID is required.");
+        this.sessionId = sessionId.trim();
         this.student = student;
         this.computer = computer;
-        this.timeIn = timeIn;
-        this.currentSeatTimeIn = timeIn;
-        this.lastEventTime = timeIn;
-        this.timerStart = timeIn;
+        this.startTime = startTime;
+        this.currentSeatStartTime = startTime;
+        this.lastEventTime = startTime;
 
-        this.expectedTimeOut = limitToClosingTime(timeIn.plusHours(SESSION_HOURS));
+        this.scheduledEndTime = calculateDeadline(startTime);
 
-        this.actualTimeOut = null;
-        this.actionHistory = new ArrayList<>();
-
-        if (!computer.occupyComputer()) {
+        if (!computer.occupyForSession(ownershipToken)) {
             throw new IllegalStateException("Computer is not available.");
         }
     }
 
-    // Prevent sessions from extending beyond closing time
-    private LocalDateTime limitToClosingTime( LocalDateTime proposedTime) {
-        LocalDateTime closing = timeIn.toLocalDate().atTime(CLOSING_TIME);
-
-        if (proposedTime.isAfter(closing)) {
-            return closing;
-        }
-
-        return proposedTime;
-    }
-
-    // Validate event time
     private void validateEventTime(LocalDateTime time) {
-
-        if (time.isBefore(lastEventTime)) {
+        if (time == null || time.isBefore(lastEventTime)) {
             throw new IllegalArgumentException("Event time cannot be earlier than the previous event.");
         }
     }
 
-    // Perform a session action
     public void applyAction(SessionAction action) {
-
         Objects.requireNonNull(action);
-
         LocalDateTime actionTime = action.getActionTime();
-
         validateEventTime(actionTime);
 
-        if (actualTimeOut != null) {
+        if (endTime != null) {
             throw new IllegalStateException("Session is already completed.");
         }
 
-        if (!actionTime.isBefore(expectedTimeOut)) {
+        if (!actionTime.isBefore(scheduledEndTime)) {
             throw new IllegalStateException("Session has reached its expiration.");
         }
 
@@ -108,114 +89,92 @@ public class ComputerSession {
                 throw new IllegalArgumentException("Duplicate action ID.");
             }
         }
-        
-        action.execute(this);
 
+        action.execute(this);
         actionHistory.add(action);
         lastEventTime = actionTime;
     }
 
-    // Extend session by two hours
     void renewSession(LocalDateTime renewalTime) {
-        LocalDateTime newExpiry = limitToClosingTime(renewalTime.plusHours(SESSION_HOURS));
-    
-        if (!newExpiry.isAfter(expectedTimeOut)) {
+        LocalDateTime newExpiry = calculateDeadline(renewalTime);
+
+        if (!newExpiry.isAfter(scheduledEndTime)) {
             throw new IllegalStateException("Renewal cannot extend the session further.");
         }
-    
-        timerStart = renewalTime;
-        expectedTimeOut = newExpiry;
+
+        scheduledEndTime = newExpiry;
     }
 
-    // Transfer to another computer
     void transferComputer(Computer newComputer, LocalDateTime transferTime) {
-
         Objects.requireNonNull(newComputer);
 
         if (newComputer == computer) {
             throw new IllegalArgumentException("Already assigned to this computer.");
         }
 
-        if (!newComputer.isAvailable()) {
+        if (!newComputer.occupyForSession(ownershipToken)) {
             throw new IllegalStateException("Selected computer is unavailable.");
         }
 
-        if (!newComputer.occupyComputer()) {
-            throw new IllegalStateException("Selected computer is unavailable.");
-        }
-        computer.releaseComputer();
-    
+        computer.releaseForSession(ownershipToken);
         computer = newComputer;
-    
-        currentSeatTimeIn = transferTime;
-        timerStart = transferTime;
-    
-        expectedTimeOut = limitToClosingTime(transferTime.plusHours(SESSION_HOURS));
+        currentSeatStartTime = transferTime;
+        scheduledEndTime = calculateDeadline(transferTime);
     }
 
-    // End computer session
     public void endSession(LocalDateTime timeOut) {
-
-        if (actualTimeOut != null) {
+        if (endTime != null) {
             throw new IllegalStateException("Session is already completed.");
         }
 
         validateEventTime(timeOut);
-
-        actualTimeOut = timeOut;
+        endTime = timeOut;
         lastEventTime = timeOut;
-
-        computer.releaseComputer();
+        computer.releaseForSession(ownershipToken);
     }
 
-    // Check whether the session is overdue
     public boolean isOverdue(LocalDateTime currentTime) {
-
-        LocalDateTime referenceTime;
-
-        if (actualTimeOut != null) {
-            referenceTime = actualTimeOut;
-        } else {
-            referenceTime = currentTime;
-        }
-
-        return referenceTime.isAfter(expectedTimeOut);
+        return getEffectiveTime(currentTime).isAfter(scheduledEndTime);
     }
 
-    // Calculate penalty amount
-    public int getPenaltyAmount(LocalDateTime currentTime) {
+    public long getPenaltyAmount(LocalDateTime currentTime) {
         if (!isOverdue(currentTime)) return 0;
-        LocalDateTime referenceTime = actualTimeOut == null ? currentTime : actualTimeOut;
-        long excessMinutes = Duration.between(expectedTimeOut, referenceTime).toMinutes();
-        // Use the current deadline (including renewal, transfer and closing time).
-        return (int) PenaltyReason.OVERTIME.calculatePenalty(120 + Math.max(1, excessMinutes));
+        LocalDateTime effectiveTime = getEffectiveTime(currentTime);
+        long excessMinutes = Duration.between(scheduledEndTime, effectiveTime).toMinutes();
+        return PenaltyReason.OVERTIME.calculateOverduePenalty(Math.max(1, excessMinutes));
     }
 
-    // Calculate total usage in minutes
     public long getElapsedMinutes(LocalDateTime currentTime) {
-        LocalDateTime referenceTime = actualTimeOut == null ? currentTime : actualTimeOut;
-
-        return Duration.between(timeIn, referenceTime).toMinutes();
+        LocalDateTime effectiveTime = getEffectiveTime(currentTime);
+        return Math.max(0, Duration.between(startTime, effectiveTime).toMinutes());
     }
 
-    // Get session status
-    public String getStatus(LocalDateTime currentTime) {
-
-        if (actualTimeOut != null) {
-            return "COMPLETED";
+    public SessionStatus getSessionStatus(LocalDateTime currentTime) {
+        if (endTime != null) {
+            return SessionStatus.COMPLETED;
         }
 
         if (isOverdue(currentTime)) {
-            return "OVERDUE";
+            return SessionStatus.OVERDUE;
         }
 
-        return "ACTIVE";
+        return getEffectiveTime(currentTime).equals(scheduledEndTime) ? SessionStatus.EXPIRED : SessionStatus.ACTIVE;
     }
 
-    public LocalDateTime getTimerStart() {
-        return timerStart;
+    public String getStatus(LocalDateTime currentTime) {
+        SessionStatus status = getSessionStatus(currentTime);
+        // Keep the original display label at the exact deadline; actions still reject expiration.
+        return status == SessionStatus.EXPIRED ? SessionStatus.ACTIVE.name() : status.name();
     }
-    
+
+    public boolean isCompleted() { 
+        return endTime != null; 
+    }
+
+    private LocalDateTime getEffectiveTime(LocalDateTime currentTime) {
+        return endTime == null ? currentTime : endTime;
+    }
+
     public String getSessionId() {
         return sessionId;
     }
@@ -228,20 +187,20 @@ public class ComputerSession {
         return computer;
     }
 
-    public LocalDateTime getTimeIn() {
-        return timeIn;
+    public LocalDateTime getStartTime() {
+        return startTime;
     }
 
-    public LocalDateTime getCurrentSeatTimeIn() {
-        return currentSeatTimeIn;
+    public LocalDateTime getCurrentSeatStartTime() {
+        return currentSeatStartTime;
     }
 
-    public LocalDateTime getExpectedTimeOut() {
-        return expectedTimeOut;
+    public LocalDateTime getScheduledEndTime() {
+        return scheduledEndTime;
     }
 
-    public LocalDateTime getActualTimeOut() {
-        return actualTimeOut;
+    public LocalDateTime getEndTime() {
+        return endTime;
     }
 
     public List<SessionAction> getActionHistory() {

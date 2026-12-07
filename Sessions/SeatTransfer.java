@@ -1,6 +1,6 @@
-package Sessions;
+package sessions;
 
-import Resources.Computer;
+import resources.Computer;
 
 import java.time.LocalDateTime;
 
@@ -11,6 +11,7 @@ public class SeatTransfer extends SessionAction {
     public SeatTransfer(String actionId, LocalDateTime actionTime, Computer previousComputer, Computer newComputer) {
         super(actionId, actionTime);
 
+        if (previousComputer == null || newComputer == null) throw new IllegalArgumentException("Both computers are required.");
         this.previousComputer = previousComputer;
         this.newComputer = newComputer;
     }
@@ -21,9 +22,7 @@ public class SeatTransfer extends SessionAction {
             throw new IllegalStateException("Previous computer does not match.");
         }
 
-        session.transferComputer(
-            newComputer, getActionTime()
-        );
+        session.transferComputer(newComputer, getActionTime());
     }
 
     @Override

@@ -1,41 +1,64 @@
 package app;
 
-import Resources.*;
-import Resources.ComputerLayout;
-import Sessions.*;
-import Transactions.*;
-import Transactions.Penalty.PenaltyReason;
-import Transactions.Penalty.PenaltyStatus;
-import Transactions.Transaction.TransactionStatus;
+import resources.*;
+import sessions.*;
+import transactions.*;
+import transactions.Penalty.PenaltyReason;
+import transactions.Penalty.PenaltyStatus;
+import transactions.Transaction.TransactionStatus;
 import java.util.*;
 import java.time.*;
 import java.time.format.DateTimeFormatter;
 import static app.Dashboard.*;
 
-/** Shared simulation state, clock, session operations and transaction records. */
 public final class ERCSystem {
-    volatile long simulatedMinutes = 0;
-    final ArrayList<ComputerSession> sessions = new ArrayList<>();
+    public static void main(String[] args) {
+        try (Scanner scanner = new Scanner(System.in)) {
+            new ERCSystem(scanner, args).run();
+        } catch (IllegalArgumentException e) {
+            System.err.println("Startup error: " + e.getMessage());
+            System.exit(2);
+        }
+    }
+
+    private volatile long simulatedMinutes = 0;
+    private static final int MAX_ADVANCE_MINUTES = 1440;
+    private static final long MAX_SIMULATION_MINUTES = 30L * 1440;
+    private final List<ComputerSession> sessions = new ArrayList<>();
+    private final Object sessionLock = new Object();
     private int nextAction = 1;
     private static final int SESSION_ROWS_PER_PAGE = 8;
     private final Dashboard dashboard;
-    private final ComputerLayout computerLayout = new ComputerLayout();
+    private final ComputerInventory computerInventory = new ComputerInventory();
     private final Printer printer = new Printer("PRINTER01");
     private final Scanner scanner;
     private final ERCMenu menu;
     private final LocalDateTime simulationBase;
 
+    private final Map<String, Student> students = new LinkedHashMap<>();
+    private final List<Transaction> transactions = new ArrayList<>();
+    private int nextTransaction = 1;
+    private int nextCharge = 1;
+
     public ERCSystem(Scanner scanner, String[] args) {
-        this.scanner = scanner;
+        this.scanner = Objects.requireNonNull(scanner);
         LocalDateTime base = null;
-        for (String arg : args) if (arg.startsWith("--start=")) base = LocalDateTime.parse(arg.substring(8));
+        for (String arg : args) {
+            if (arg.startsWith("--start=")) {
+                try { base = LocalDateTime.parse(arg.substring(8)); }
+                catch (java.time.format.DateTimeParseException e) { throw new IllegalArgumentException("Invalid start time. Expected YYYY-MM-DDTHH:MM."); }
+                if (base.getYear() < 1900 || base.getYear() > 9998) throw new IllegalArgumentException("Start year must be 1900-9998.");
+            } else if (!arg.equals("--plain") && !arg.equals("--live")) throw new IllegalArgumentException("Unknown option: " + arg);
+        }
         simulationBase = base;
         dashboard = new Dashboard(this, args);
         menu = new ERCMenu(scanner, this, dashboard);
     }
-    public ComputerLayout getComputerLayout() { return computerLayout; }
+
+    public ComputerInventory getComputerInventory() { return computerInventory; }
     public Printer getPrinter() { return printer; }
-    public List<ComputerSession> getSessions() { synchronized (sessions) { return List.copyOf(sessions); } }
+    public List<ComputerSession> getSessions() { synchronized (sessionLock) { return List.copyOf(sessions); } }
+    Object sessionLock() { return sessionLock; }
     boolean isSimulated() { return simulationBase != null || simulatedMinutes != 0; }
 
     public LocalDateTime philippinesNow() {
@@ -47,24 +70,20 @@ public final class ERCSystem {
     }
 
     public boolean isOpen(LocalDateTime time) {
-        return time.getDayOfWeek() != DayOfWeek.SUNDAY
-            && !time.toLocalTime().isBefore(LocalTime.of(9, 0))
-            && time.toLocalTime().isBefore(LocalTime.of(18, 0));
+        return ComputerSession.isOpen(time);
     }
 
-    private void computerSessions(Scanner scanner, ComputerLayout computerLayout) {
-        // Pin the dashboard above the session workspace while allowing the
-        // lower area to scroll. Use absolute cursor coordinates for the clock.
-        synchronized (sessions) {
+    private void computerSessions() {
+        synchronized (sessionLock) {
             if (dashboard.isLiveTerminal()) {
                 System.out.print("\u001B[?6l\u001B[" + CONTENT_ROW + ";r");
             }
             dashboard.clearScreen();
         }
         try {
-            runComputerSessions(scanner, computerLayout);
+            runComputerSessions();
         } finally {
-            synchronized (sessions) {
+            synchronized (sessionLock) {
                 if (dashboard.isLiveTerminal()) {
                     System.out.print("\u001B[r\u001B[?6l");
                 }
@@ -73,7 +92,7 @@ public final class ERCSystem {
         }
     }
 
-    private void runComputerSessions(Scanner scanner, ComputerLayout computerLayout) {
+    private void runComputerSessions() {
         int choice;
         do {
             dashboard.clearScreen();
@@ -94,92 +113,85 @@ public final class ERCSystem {
                     throw new IllegalStateException("The ERC is currently closed. New sessions, renewals and transfers are unavailable.");
                 }
                 switch (choice) {
-                    case 1: {
-                        String studentId = readText(scanner, "Student ID: ");
-                        for (ComputerSession existing : sessions) {
-                            if (existing.getActualTimeOut() == null
-                                && existing.getStudent().getStudentId().equals(studentId)) {
-                                throw new IllegalStateException("Student already has an unfinished session.");
-                            }
-                        }
-                        Computer computer;
-
-                        while (true) {
-                            try {
-                                computer = selectComputer(scanner, computerLayout, "Seat number: ");
-                                break;
-                            } catch (IllegalArgumentException e) {
-                                dashboard.printUI(RED + "Error: " + e.getMessage() + RESET + "\n");
-                            }
-                        }
-                        
-                        Student student = getOrCreateStudent(studentId);
-                        ComputerSession session;
-                        synchronized (sessions) {
-                            session = new ComputerSession(
-                                String.format("SES-%03d", sessions.size() + 1), student, computer, sessionNow());
-                            sessions.add(session);
-                        }
-                        dashboard.refreshComputerLayout(computerLayout);
-                        displaySessionDetails(session, sessionNow(), "Session started successfully.");
-                        break;
-                    }
-                    case 2:
-                        viewSessionTable(scanner, true);
-                        break;
-                    case 3: {
-                        ComputerSession session = findSessionBySeat(scanner);
-                        SessionAction renewal = new SessionRenewal(actionId(), sessionNow());
-                        synchronized (sessions) {
-                            session.applyAction(renewal);
-                        }
-                        nextAction++;
-                        displaySessionDetails(session, sessionNow(), "Session renewed successfully.");
-                        break;
-                    }
-                    case 4: {
-                        ComputerSession session = findSessionBySeat(scanner);
-                        Computer newComputer = selectComputer(scanner, computerLayout, "New seat number: ");
-                        SessionAction transfer = new SeatTransfer(actionId(), sessionNow(),
-                            session.getComputer(), newComputer);
-                        synchronized (sessions) {
-                            session.applyAction(transfer);
-                        }
-                        dashboard.refreshComputerLayout(computerLayout);
-                        nextAction++;
-                        displaySessionDetails(session, sessionNow(), "Seat transferred successfully.");
-                        break;
-                    }
-                    case 5: {
-                        ComputerSession session = findSessionBySeat(scanner);
-                        synchronized (sessions) {
-                            session.endSession(sessionNow());
-                            recordSessionPenalty(session);
-                        }
-                        dashboard.refreshComputerLayout(computerLayout);
-                        displaySessionDetails(session, sessionNow(), "Session completed successfully.");
-                        break;
-                    }
-                    case 6:
-                        viewSessionTable(scanner, false);
-                        break;
-                    case 0:
-                        return;
-                    default:
-                        System.out.println("Invalid menu option!");
+                    case 1: startSession(); break;
+                    case 2: viewSessionTable(scanner, true); break;
+                    case 3: renewSession(); break;
+                    case 4: transferSeat(); break;
+                    case 5: endSession(); break;
+                    case 6: viewSessionTable(scanner, false); break;
+                    case 0: return;
+                    default: System.out.println("Invalid menu option!");
                 }
             } catch (IllegalArgumentException | IllegalStateException e) {
                 System.out.println("Error: " + e.getMessage());
                 choice = -1;
             }
-            // Keep the session result until ENTER, then clear the lower workspace.
             if (!dashboard.pause(scanner)) return;
         } while (choice != 0);
     }
 
-    // Clear only the session workspace, not the pinned dashboard.
+    private void startSession() {
+        String studentId = readText(scanner, "Student ID: ");
+        String normalizedId = Student.normalizeId(studentId);
+        for (ComputerSession existing : getSessions()) {
+            if (!existing.isCompleted() && Student.normalizeId(existing.getStudent().getStudentId()).equals(normalizedId)) {
+                throw new IllegalStateException("Student already has an unfinished session.");
+            }
+        }
+
+        Computer computer;
+        while (true) {
+            try {
+                computer = selectComputer(scanner, computerInventory, "Seat number: ");
+                break;
+            } catch (IllegalArgumentException e) {
+                dashboard.printUI(RED + "Error: " + e.getMessage() + RESET + "\n");
+            }
+        }
+
+        Student student = getOrCreateStudent(studentId);
+        ComputerSession session;
+        synchronized (sessionLock) {
+            session = new ComputerSession(String.format("SES-%03d", sessions.size() + 1), student, computer, sessionNow());
+            sessions.add(session);
+        }
+        dashboard.refreshComputerLayout(computerInventory);
+        displaySessionDetails(session, sessionNow(), "Session started successfully.");
+    }
+
+    private void renewSession() {
+        ComputerSession session = findSessionBySeat(scanner);
+        applyAction(session, new SessionRenewal(actionId(), sessionNow()));
+        displaySessionDetails(session, sessionNow(), "Session renewed successfully.");
+    }
+
+    private void transferSeat() {
+        ComputerSession session = findSessionBySeat(scanner);
+        Computer newComputer = selectComputer(scanner, computerInventory, "New seat number: ");
+        applyAction(session, new SeatTransfer(actionId(), sessionNow(), session.getComputer(), newComputer));
+        dashboard.refreshComputerLayout(computerInventory);
+        displaySessionDetails(session, sessionNow(), "Seat transferred successfully.");
+    }
+
+    private void applyAction(ComputerSession session, SessionAction action) {
+        synchronized (sessionLock) {
+            session.applyAction(action);
+            nextAction++;
+        }
+    }
+
+    private void endSession() {
+        ComputerSession session = findSessionBySeat(scanner);
+        synchronized (sessionLock) {
+            session.endSession(sessionNow());
+            recordSessionPenalty(session);
+        }
+        dashboard.refreshComputerLayout(computerInventory);
+        displaySessionDetails(session, sessionNow(), "Session completed successfully.");
+    }
+
     private void renderSessionResult(String text) {
-        synchronized (sessions) {
+        synchronized (sessionLock) {
             dashboard.clearScreen();
             dashboard.printUI(text + "\n");
         }
@@ -189,55 +201,53 @@ public final class ERCSystem {
         return String.format("ACT-%03d", nextAction);
     }
 
-    private Computer selectComputer(Scanner scanner, ComputerLayout layout, String prompt) {
-        Computer computer = layout.getCompSeat(readInt(scanner, prompt));
-        if (computer == null) throw new IllegalArgumentException("Seat must be from 1 to 32.");
+    private Computer selectComputer(Scanner scanner, ComputerInventory layout, String prompt) {
+        Computer computer = layout.getComputerBySeat(readInt(scanner, prompt));
+        if (computer == null) throw new IllegalArgumentException("Seat must be from 1 to " + ComputerInventory.TOTAL_COMPUTERS + ".");
         return computer;
     }
 
     private ComputerSession findSessionBySeat(Scanner scanner) {
         int seatNumber = readInt(scanner, "Current seat number: ");
-        if (seatNumber < 1 || seatNumber > 32) {
-            throw new IllegalArgumentException("Seat must be from 1 to 32.");
+        if (seatNumber < 1 || seatNumber > ComputerInventory.TOTAL_COMPUTERS) {
+            throw new IllegalArgumentException("Seat must be from 1 to " + ComputerInventory.TOTAL_COMPUTERS + ".");
         }
 
-        synchronized (sessions) {
+        synchronized (sessionLock) {
             for (ComputerSession session : sessions) {
-                if (session.getActualTimeOut() == null
-                    && session.getComputer().getSeatNumber() == seatNumber) {
+                if (!session.isCompleted() && session.getComputer().getSeatNumber() == seatNumber) {
                     return session;
                 }
             }
         }
-        throw new IllegalArgumentException(
-            "No active session found on seat " + seatNumber + ".");
+        throw new IllegalArgumentException("No active session found on seat " + seatNumber + ".");
     }
 
     private void displaySessionDetails(ComputerSession session, LocalDateTime now, String message) {
-        synchronized (sessions) {
+        synchronized (sessionLock) {
             String status = session.getStatus(now);
             String[][] details = {
                 {"Session ID", session.getSessionId()},
                 {"Student ID", session.getStudent().getStudentId()},
                 {"Seat Number", String.format(Locale.ENGLISH, "%02d", session.getComputer().getSeatNumber())},
-                {"Original Time-In", session.getTimeIn().format(FORMAT)},
-                {"Current Seat Time-In", session.getCurrentSeatTimeIn().format(FORMAT)},
-                {"Expected Time-Out", session.getExpectedTimeOut().format(FORMAT)},
+                {"Original Time-In", session.getStartTime().format(FORMAT)},
+                {"Current Seat Time-In", session.getCurrentSeatStartTime().format(FORMAT)},
+                {"Expected Time-Out", session.getScheduledEndTime().format(FORMAT)},
                 {"Status", status},
-                {"Actual Time-Out", session.getActualTimeOut() == null
-                    ? "-" : session.getActualTimeOut().format(FORMAT)},
+                {"Actual Time-Out", session.getEndTime() == null ? "-" : session.getEndTime().format(FORMAT)},
                 {"Total Usage", session.getElapsedMinutes(now) + " minutes"},
                 {"Penalty", "PHP " + session.getPenaltyAmount(now)}
             };
 
             int labelWidth = 21;
             int valueWidth = 28;
+
             for (String[] detail : details) {
                 valueWidth = Math.max(valueWidth, detail[1].length());
             }
+
             String rowFormat = "| %-" + labelWidth + "s | %-" + valueWidth + "s |%n";
-            String line = "+" + "-".repeat(labelWidth + 2)
-                + "+" + "-".repeat(valueWidth + 2) + "+";
+            String line = "+" + "-".repeat(labelWidth + 2) + "+" + "-".repeat(valueWidth + 2) + "+";
             StringBuilder table = new StringBuilder();
             table.append(GREEN).append(message).append(RESET).append("\n")
                 .append(CYAN).append(BOLD)
@@ -248,8 +258,7 @@ public final class ERCSystem {
 
             for (String[] detail : details) {
                 if (detail[0].equals("Status")) {
-                    table.append(String.format(Locale.ENGLISH, "| %-" + labelWidth + "s | ", detail[0]))
-                        .append(dashboard.formatStatus(status, valueWidth)).append(" |\n");
+                    table.append(String.format(Locale.ENGLISH, "| %-" + labelWidth + "s | ", detail[0])).append(dashboard.formatStatus(status, valueWidth)).append(" |\n");
                 } else {
                     table.append(String.format(Locale.ENGLISH, rowFormat, detail[0], detail[1]));
                 }
@@ -262,10 +271,9 @@ public final class ERCSystem {
     private boolean occurredToday(ComputerSession session, LocalDateTime now) {
         LocalDateTime dayStart = now.toLocalDate().atStartOfDay();
         LocalDateTime dayEnd = dayStart.plusDays(1);
-        LocalDateTime timeIn = session.getTimeIn();
-        LocalDateTime timeOut = session.getActualTimeOut();
-        return !timeIn.isBefore(dayStart) && timeIn.isBefore(dayEnd)
-            || timeIn.isBefore(dayStart) && (timeOut == null || timeOut.isAfter(dayStart));
+        LocalDateTime timeIn = session.getStartTime();
+        LocalDateTime timeOut = session.getEndTime();
+        return !timeIn.isBefore(dayStart) && timeIn.isBefore(dayEnd) || timeIn.isBefore(dayStart) && (timeOut == null || timeOut.isAfter(dayStart));
     }
 
     private void viewSessionTable(Scanner scanner, boolean activeOnly) {
@@ -274,38 +282,33 @@ public final class ERCSystem {
         String header;
         String date;
 
-        synchronized (sessions) {
+        synchronized (sessionLock) {
             LocalDateTime now = sessionNow();
             date = now.format(DateTimeFormatter.ofPattern("MMMM dd, yyyy", Locale.ENGLISH));
             ArrayList<ComputerSession> records = new ArrayList<>();
             int idWidth = 11;
             for (ComputerSession session : sessions) {
-                if (activeOnly ? session.getActualTimeOut() == null
-                    : occurredToday(session, now)) {
+                if (activeOnly ? session.getEndTime() == null : occurredToday(session, now)) {
                     records.add(session);
                     idWidth = Math.max(idWidth, session.getStudent().getStudentId().length());
                 }
             }
 
             String rowPrefix = "| %-" + idWidth + "s | %4s | %-8s | %-8s | ";
-            line = "+" + "-".repeat(idWidth + 2)
-                + "+------+----------+----------+-----------+";
-            header = String.format(Locale.ENGLISH, rowPrefix + "%-9s |%n",
-                "Student ID", "Seat", "Time In", "Time Out", "Status");
+            line = "+" + "-".repeat(idWidth + 2) + "+------+----------+----------+-----------+";
+            header = String.format(Locale.ENGLISH, rowPrefix + "%-9s |%n", "Student ID", "Seat", "Time In", "Time Out", "Status");
 
             for (ComputerSession session : records) {
-                LocalDateTime timeOut = session.getActualTimeOut() == null
-                    ? session.getExpectedTimeOut() : session.getActualTimeOut();
+                LocalDateTime timeOut = session.getEndTime() == null ? session.getScheduledEndTime() : session.getEndTime();
                 rows.add(String.format(Locale.ENGLISH, rowPrefix,
                     session.getStudent().getStudentId(),
                     String.format(Locale.ENGLISH, "%02d", session.getComputer().getSeatNumber()),
-                    session.getTimeIn().format(FORMAT), timeOut.format(FORMAT))
+                    session.getStartTime().format(FORMAT), timeOut.format(FORMAT))
                     + dashboard.formatStatus(session.getStatus(now), 9) + " |\n");
             }
         }
 
-        int pageCount = Math.max(1, (rows.size() + SESSION_ROWS_PER_PAGE - 1)
-            / SESSION_ROWS_PER_PAGE);
+        int pageCount = Math.max(1, (rows.size() + SESSION_ROWS_PER_PAGE - 1) / SESSION_ROWS_PER_PAGE);
         for (int page = 0; page < pageCount; page++) {
             StringBuilder table = new StringBuilder();
             table.append(CYAN).append(BOLD)
@@ -319,12 +322,12 @@ public final class ERCSystem {
 
             int start = page * SESSION_ROWS_PER_PAGE;
             int end = Math.min(start + SESSION_ROWS_PER_PAGE, rows.size());
+
             for (int i = start; i < end; i++) {
                 table.append(rows.get(i));
             }
             if (rows.isEmpty()) {
-                table.append(String.format(Locale.ENGLISH, "| %-" + (line.length() - 4) + "s |%n",
-                    activeOnly ? "No active sessions found." : "No sessions found for today."));
+                table.append(String.format(Locale.ENGLISH, "| %-" + (line.length() - 4) + "s |%n", activeOnly ? "No active sessions found." : "No sessions found for today."));
             }
             table.append(line).append(RESET).append("\n")
                 .append(activeOnly ? "Total active sessions: " : "Total sessions today: ")
@@ -361,31 +364,11 @@ public final class ERCSystem {
         }
     }
 
-    public static void displaySession(ComputerSession session, LocalDateTime currentTime) {
-        System.out.println("Session ID: " + session.getSessionId());
-        System.out.println("Student ID: " + session.getStudent().getStudentId());
-        System.out.printf("Computer: %02d%n", session.getComputer().getSeatNumber());
-        System.out.println("Original Time-In: " + session.getTimeIn().format(FORMAT));
-        System.out.println("Current Seat Time-In: " + session.getCurrentSeatTimeIn().format(FORMAT));
-        System.out.println("Expected Time-Out: " + session.getExpectedTimeOut().format(FORMAT));
-        System.out.println("Status: " + session.getStatus(currentTime));
-        if (session.getActualTimeOut() != null) {
-            System.out.println("Actual Time-Out: " + session.getActualTimeOut().format(FORMAT));
-        }
-        System.out.println("Total Usage: " + session.getElapsedMinutes(currentTime) + " minutes");
-        System.out.println("Penalty: PHP " + session.getPenaltyAmount(currentTime));
-    }
-
-    private final Map<String, Student> students = new LinkedHashMap<>();
-    private final List<Transaction> transactions = new ArrayList<>();
-    private int nextTransaction = 1;
-    private int nextCharge = 1;
-
     public Student getOrCreateStudent(String studentId) {
         if (studentId == null || studentId.trim().isEmpty()) {
             throw new IllegalArgumentException("Student ID is required.");
         }
-        return students.computeIfAbsent(studentId.trim(), Student::new);
+        return students.computeIfAbsent(Student.normalizeId(studentId), key -> new Student(studentId));
     }
 
     public String nextChargeId(String prefix) {
@@ -400,9 +383,8 @@ public final class ERCSystem {
         return transaction;
     }
 
-    /** One penalty transaction per completed overdue session; never duplicate it. */
     public Transaction recordSessionPenalty(ComputerSession session) {
-        if (session.getActualTimeOut() == null) {
+        if (session.getEndTime() == null) {
             throw new IllegalStateException("End the session before recording a penalty.");
         }
         for (Transaction transaction : transactions) {
@@ -410,10 +392,9 @@ public final class ERCSystem {
                 return transaction;
             }
         }
-        int amount = session.getPenaltyAmount(session.getActualTimeOut());
+        long amount = session.getPenaltyAmount(session.getEndTime());
         if (amount == 0) return null;
-        return createTransaction(session.getStudent(), new Penalty(nextChargeId("PEN"),
-            PenaltyReason.OVERTIME, session.getSessionId(), amount));
+        return createTransaction(session.getStudent(), new Penalty(nextChargeId("PEN"), PenaltyReason.OVERTIME, session.getSessionId(), amount));
     }
 
     public List<Transaction> getTransactions() {
@@ -421,12 +402,12 @@ public final class ERCSystem {
     }
 
     public List<Transaction> getPendingPenalties(String studentId) {
+        String normalizedId = studentId == null ? null : Student.normalizeId(studentId);
         List<Transaction> result = new ArrayList<>();
         for (Transaction transaction : transactions) {
-            if (transaction.getStatus() != TransactionStatus.PENDING
-                || (studentId != null && !transaction.getStudent().getStudentId().equals(studentId))) continue;
+            if (transaction.getStatus() != TransactionStatus.PENDING || (normalizedId != null && !Student.normalizeId(transaction.getStudent().getStudentId()).equals(normalizedId))) continue;
             for (Charge charge : transaction.getCharges()) {
-                if (charge instanceof Penalty && ((Penalty) charge).getStatus() == PenaltyStatus.UNPAID) {
+                if (charge instanceof Penalty penalty && penalty.getStatus() == PenaltyStatus.UNPAID) {
                     result.add(transaction);
                     break;
                 }
@@ -434,14 +415,15 @@ public final class ERCSystem {
         }
         return result;
     }
+
     public List<Transaction> getPendingPenalties() { return getPendingPenalties(null); }
 
     public void run() {
-        dashboard.initializeScreen(computerLayout);
-        Thread clock = dashboard.isLiveTerminal() ? dashboard.startLiveClock(computerLayout) : null;
+        dashboard.initializeScreen(computerInventory);
+        Thread clock = dashboard.isLiveTerminal() ? dashboard.startLiveClock(computerInventory) : null;
         try {
             while (true) {
-                dashboard.displayDashboard(computerLayout);
+                dashboard.displayDashboard(computerInventory);
                 dashboard.printUI(CYAN + BOLD + "Select option: " + RESET);
                 if (!scanner.hasNextLine()) break;
                 int choice = -1;
@@ -451,7 +433,7 @@ public final class ERCSystem {
                     dashboard.clearScreen();
                     switch (choice) {
                         case 0: System.out.println("Exiting ERC System..."); return;
-                        case 1: computerSessions(scanner, computerLayout); needsPause = false; break;
+                        case 1: computerSessions(); needsPause = false; break;
                         case 2:
                             dashboard.openResultScreen();
                             if (!isOpen(sessionNow())) System.out.println("The ERC is currently CLOSED. Document Services are unavailable.");
@@ -463,8 +445,10 @@ public final class ERCSystem {
                         case 6:
                             int minutes = readInt(scanner, "Minutes to advance: ");
                             if (minutes <= 0) throw new IllegalArgumentException("Enter positive minutes.");
+                            if (minutes > MAX_ADVANCE_MINUTES) throw new IllegalArgumentException("Enter 1-1440 minutes per advance.");
+                            if (simulatedMinutes + minutes > MAX_SIMULATION_MINUTES) throw new IllegalArgumentException("Maximum clock advancement is 30 days per run.");
                             simulatedMinutes += minutes;
-                            dashboard.refreshComputerLayout(computerLayout);
+                            dashboard.refreshComputerLayout(computerInventory);
                             System.out.println("Simulated session time: " + sessionNow().format(CLOCK_FORMAT));
                             break;
                         default: System.out.println("Invalid menu option!");
@@ -472,9 +456,8 @@ public final class ERCSystem {
                 } catch (IllegalArgumentException | IllegalStateException e) {
                     System.out.println("Error: " + e.getMessage());
                 } finally {
-                    // On exit, terminal cleanup is performed below.
                     if (choice != 0 && needsPause) dashboard.pause(scanner);
-                    if (choice != 0) dashboard.restoreDashboard(computerLayout);
+                    if (choice != 0) dashboard.restoreDashboard(computerInventory);
                 }
             }
         } finally {

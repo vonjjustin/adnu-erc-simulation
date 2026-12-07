@@ -1,60 +1,41 @@
-package Services;
+package services;
 
 public class PhotocopyService extends DocumentService {
-
-    private static final double BW_RATE = 3.00, COLORED_RATE = 10.00;
-
-    private String photocopyType;
-    private String paperSize;
+    private static final double BLACK_AND_WHITE_RATE = 3.00, COLORED_RATE = 10.00;
+    private final ColorMode photocopyType;
+    private final CopyPaperSize paperSize;
 
     public PhotocopyService(String chargeId, String photocopyType, String paperSize, int pageCount) {
-        super(chargeId, "Photocopy Service", pageCount);
-
-        this.photocopyType = BLACK_AND_WHITE;
-        this.paperSize = DocumentService.SHORT;
-
-        String error = setCopyOptions(photocopyType, paperSize);
-
-        if (!error.isEmpty()) {
-            System.out.println(error);
-        }
+        this(chargeId, photocopyType, paperSize, pageCount, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Manila")));
     }
 
-    // removed the validateOptions (minerge here sa setCopyOptions)
-    public final String setCopyOptions(String type, String size) {
+    public PhotocopyService(String chargeId, String photocopyType, String paperSize, int pageCount, java.time.LocalDate serviceDate) {
+        super(chargeId, "Photocopy Service", pageCount, serviceDate);
+        rateFor(photocopyType);
 
-        if (!BLACK_AND_WHITE.equals(type) && !COLORED.equals(type)) {
-            return "Photocopy type must be BLACK_AND_WHITE or COLORED.";
+        if (!SHORT.equals(paperSize) && !A4.equals(paperSize)) {
+            throw new IllegalArgumentException("Photocopy paper size must be SHORT or A4.");
         }
 
-        if (!SHORT.equals(size) && !A4.equals(size)) {
-            return "Photocopy paper size must be SHORT or A4.";
-        }
-
-        this.photocopyType = type;
-        this.paperSize = size;
-
-        return "";
+        this.photocopyType = ColorMode.valueOf(photocopyType);
+        this.paperSize = CopyPaperSize.valueOf(paperSize);
     }
 
-    public String getPhotocopyType() {
-        return photocopyType;
+    public String getPhotocopyType() { 
+        return photocopyType.name();
     }
 
-    public String getPaperSize() {
-        return paperSize;
+    public String getPaperSize() { 
+        return paperSize.name(); 
     }
 
-    public double getRate() {
-        if (BLACK_AND_WHITE.equals(photocopyType)) {
-            return BW_RATE;
-        }
+    public static double rateFor(String type) {
+        if (BLACK_AND_WHITE.equals(type)) return BLACK_AND_WHITE_RATE;
+        if (COLORED.equals(type)) return COLORED_RATE;
 
-        return COLORED_RATE;
+        throw new IllegalArgumentException("Photocopy type must be BLACK_AND_WHITE or COLORED.");
     }
 
     @Override
-    public double calculateCost() {
-        return getRate() * getQuantity();
-    }
+    public double getRate() { return rateFor(photocopyType.name()); }
 }

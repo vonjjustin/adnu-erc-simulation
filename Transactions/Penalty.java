@@ -1,14 +1,13 @@
-package Transactions;
-
+package transactions;
 
 public class Penalty extends Charge {
     public enum PenaltyReason {
-        OVERTIME("Exceed 2 Hours of Use", 10.00);
+        OVERTIME("Exceed 2 Hours of Use", 10);
 
         private final String label;
-        private final double amount;
+        private final long amount;
 
-        PenaltyReason(String label, double amount) {
+        PenaltyReason(String label, long amount) {
             this.label = label;
             this.amount = amount;
         }
@@ -21,16 +20,9 @@ public class Penalty extends Charge {
             return amount;
         }
 
-        // Calculate penalty based on total minutes of use
-        public double calculatePenalty(long totalMinutes) {
-            if (totalMinutes <= 120) {
-                return 0.00;
-            }
-
-            long excessMinutes = totalMinutes - 120;
-            long penaltyHours = (excessMinutes / 60) + 1;
-
-            return penaltyHours * amount;
+        public long calculateOverduePenalty(long excessMinutes) {
+            if (excessMinutes <= 0) return 0;
+            return Math.multiplyExact(excessMinutes / 60 + 1, amount);
         }
     }
 
@@ -44,42 +36,48 @@ public class Penalty extends Charge {
     private final String relatedSessionId;
     private PenaltyStatus status;
     private final double amount;
-    
+
     public Penalty(String chargeId, PenaltyReason reason, String relatedSessionId) {
         this(chargeId, reason, relatedSessionId, reason == null ? 0 : reason.getAmount());
     }
 
-    // Freeze the actual session penalty at checkout.
     public Penalty(String chargeId, PenaltyReason reason, String relatedSessionId, double amount) {
         super(chargeId, buildDescription(reason, relatedSessionId));
-        if (!Double.isFinite(amount) || amount <= 0) {
+
+        if (!Double.isFinite(amount) || amount <= 0 || amount > 1_000_000_000_000.0) {
             throw new IllegalArgumentException("Penalty amount must be positive and finite.");
         }
+
+        try { java.math.BigDecimal.valueOf(amount).setScale(2, java.math.RoundingMode.UNNECESSARY); }
+        catch (ArithmeticException e) { throw new IllegalArgumentException("Penalty amount must have at most two decimal places."); }
         this.amount = amount;
         this.reason = reason;
         this.relatedSessionId = relatedSessionId.trim();
         this.status = PenaltyStatus.UNPAID;
     }
 
-    private static String buildDescription(PenaltyReason reason, String relatedSessionId) { //builds the description used by Charge class
-        if (reason == null){ //no reason given
-            throw new IllegalArgumentException("Penalty reason is required."); 
-        }
-        if (relatedSessionId == null || relatedSessionId.trim().isEmpty()){ //no sessionId given or all spaces
-            throw new IllegalArgumentException("Related Session Id is required."); 
+    private static String buildDescription(PenaltyReason reason, String relatedSessionId) {
+        if (reason == null){
+            throw new IllegalArgumentException("Penalty reason is required.");
         }
 
-        return "Penalty: " + reason.getLabel() + " (session " + relatedSessionId.trim() + ")"; 
+        if (relatedSessionId == null || relatedSessionId.trim().isEmpty()){
+            throw new IllegalArgumentException("Related Session Id is required.");
+        }
+
+        return "Penalty: " + reason.getLabel() + " (session " + relatedSessionId.trim() + ")";
     }
 
     public PenaltyReason getReason() {
         return reason;
     }
- 
+
     public String getRelatedSessionId() {
         return relatedSessionId;
     }
- 
+
+    public double getAssessedAmount() { return amount; }
+
     public PenaltyStatus getStatus() {
         return status;
     }
@@ -89,21 +87,27 @@ public class Penalty extends Charge {
         return (status == PenaltyStatus.WAIVED) ? 0.0 : amount;
     }
 
-    public void markPaid(){
-        if(status != PenaltyStatus.UNPAID) {
-            throw new IllegalStateException("Penalty " + getChargeId() + " is already " + status + ".");
-        }
-        status = PenaltyStatus.PAID;
+    public void markPaid() { 
+        if (isAttached()) throw new IllegalStateException("Settle via the transaction.");
+        changeStatus(PenaltyStatus.PAID); 
     }
 
-    public void markWaived(){
+    public void markWaived() { 
+        if (isAttached()) throw new IllegalStateException("Waive via the transaction.");
+        changeStatus(PenaltyStatus.WAIVED); 
+    }
+
+    void settleFromTransaction() { changeStatus(PenaltyStatus.PAID); }
+    void waiveFromTransaction() { changeStatus(PenaltyStatus.WAIVED); }
+
+    private void changeStatus(PenaltyStatus target) {
         if(status != PenaltyStatus.UNPAID) {
             throw new IllegalStateException("Penalty " + getChargeId() + " is already " + status + ".");
         }
-        status = PenaltyStatus.WAIVED;
+        status = target;
     }
 
     public boolean isSameEvent(String sessionId, PenaltyReason otherReason) {
-        return relatedSessionId.equalsIgnoreCase(sessionId.trim()) && reason == otherReason;
+        return sessionId != null && relatedSessionId.equalsIgnoreCase(sessionId.trim()) && reason == otherReason;
     }
 }

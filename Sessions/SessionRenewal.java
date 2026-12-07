@@ -1,9 +1,8 @@
-package Sessions;
+package sessions;
 
 import java.time.LocalDateTime;
 
 public class SessionRenewal extends SessionAction {
-
     public SessionRenewal(String actionId, LocalDateTime actionTime) {
         super(actionId, actionTime);
     }

@@ -1,8 +1,7 @@
 package app;
 
-import Resources.Computer;
-import Resources.ComputerLayout;
-import Sessions.ComputerSession;
+import resources.ComputerInventory;
+import sessions.ComputerSession;
 import java.util.Locale;
 import java.util.List;
 import java.util.Scanner;
@@ -10,13 +9,12 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
-/** Renders the dashboard and owns the terminal/clock lifecycle. */
 public class Dashboard {
-    static final DateTimeFormatter FORMAT =
-        DateTimeFormatter.ofPattern("hh:mm a", Locale.ENGLISH);
-    static final DateTimeFormatter CLOCK_FORMAT =
-        DateTimeFormatter.ofPattern("EEEE, MMMM dd, yyyy | hh:mm:ss a", Locale.ENGLISH);
+    static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("hh:mm a", Locale.ENGLISH);
+    static final DateTimeFormatter CLOCK_FORMAT = DateTimeFormatter.ofPattern("EEEE, MMMM dd, yyyy | hh:mm:ss a", Locale.ENGLISH);
 
+    private static final DateTimeFormatter SHORT_CLOCK_FORMAT = DateTimeFormatter.ofPattern("EEE, MMM dd, yyyy | hh:mm:ss a", Locale.ENGLISH);
+    private static final DateTimeFormatter ACTUAL_CLOCK_FORMAT = DateTimeFormatter.ofPattern("MMM dd, yyyy | hh:mm:ss a", Locale.ENGLISH);
     static final ZoneId PH_ZONE = ZoneId.of("Asia/Manila");
     static final int CLOCK_ROW = 4;
     static final int SEAT_TITLE_ROW = 9;
@@ -25,7 +23,6 @@ public class Dashboard {
     static final int CONTENT_ROW = 22;
     static final int SCREEN_WIDTH = 56;
 
-    // Match the colors in Dashboard.java.
     static final String CYAN = "\u001B[96m";
     static final String GREEN = "\u001B[92m";
     static final String RED = "\u001B[91m";
@@ -50,8 +47,10 @@ public class Dashboard {
     }
 
     void printUI(String text) {
-        System.out.print(liveTerminal ? text : plainText(text));
-        System.out.flush();
+        synchronized (system.sessionLock()) {
+            System.out.print(liveTerminal ? text : plainText(text));
+            System.out.flush();
+        }
     }
 
     private static boolean canUseLiveTerminal(String[] args) {
@@ -59,7 +58,6 @@ public class Dashboard {
             if ("--plain".equals(arg)) return false;
             if ("--live".equals(arg)) return true;
         }
-
         return true;
     }
 
@@ -68,26 +66,22 @@ public class Dashboard {
         boolean open = system.isOpen(now);
         String date = now.format(CLOCK_FORMAT);
         String status = open ? "OPEN" : "CLOSED";
-        // Keep the clock on one line even on long weekday/month names.
+        
         if (system.isSimulated() || date.length() + status.length() + 6 > SCREEN_WIDTH) {
-            date = now.format(DateTimeFormatter.ofPattern(
-                "EEE, MMM dd, yyyy | hh:mm:ss a", Locale.ENGLISH));
+            date = now.format(SHORT_CLOCK_FORMAT);
         }
-        return WHITE + (system.isSimulated() ? " SIM | " : " | ") + date + " | "
-            + (open ? GREEN : RED) + BOLD + status + RESET;
+        return WHITE + (system.isSimulated() ? " SIM | " : " | ") + date + " | " + (open ? GREEN : RED) + BOLD + status + RESET;
     }
 
     String simulationLine() {
         LocalDateTime now = system.philippinesNow();
-        return " ACTUAL CLOCK: " + now.format(DateTimeFormatter.ofPattern(
-            "MMM dd, yyyy | hh:mm:ss a", Locale.ENGLISH));
+        return " ACTUAL CLOCK: " + now.format(ACTUAL_CLOCK_FORMAT);
     }
 
     String statusLine() {
         String plainText = "| Available | Occupied | Maintenance | Overdue |";
 
-        int padding = Math.max(0,
-            (SCREEN_WIDTH - plainText.length()) / 2);
+        int padding = Math.max(0, (SCREEN_WIDTH - plainText.length()) / 2);
 
         return " ".repeat(padding)
             + WHITE + "| "
@@ -105,18 +99,16 @@ public class Dashboard {
         return WHITE + "=".repeat(SCREEN_WIDTH) + RESET;
     }
 
-    Thread startLiveClock(ComputerLayout computerLayout) {
+    Thread startLiveClock(ComputerInventory computerInventory) {
         Thread clockThread = new Thread(() -> {
             try {
                 while (!Thread.currentThread().isInterrupted()) {
-                    synchronized (system.sessions) {
+                    synchronized (system.sessionLock()) {
                         if (!resultScreen) {
                             StringBuilder update = new StringBuilder("\u001B[s");
                             appendRow(update, CLOCK_ROW, clockLine());
-                            appendRow(update, SIMULATION_ROW,
-                                !system.isSimulated() ? "" : simulationLine());
-                            // Refresh seats as sessions become overdue in real time.
-                            appendComputerRows(update, computerLayout);
+                            appendRow(update, SIMULATION_ROW, !system.isSimulated() ? "" : simulationLine());
+                            appendComputerRows(update, computerInventory);
                             System.out.print(update.append("\u001B[u").toString());
                             System.out.flush();
                         }
@@ -142,7 +134,7 @@ public class Dashboard {
         }
     }
 
-    void initializeScreen(ComputerLayout computerLayout) {
+    void initializeScreen(ComputerInventory computerInventory) {
         if (!liveTerminal) return;
         StringBuilder screen = new StringBuilder("\u001B[r\u001B[?6l\u001B[2J\u001B[H");
         appendRow(screen, 1, CYAN + BOLD + "=".repeat(SCREEN_WIDTH) + RESET);
@@ -152,27 +144,24 @@ public class Dashboard {
         appendRow(screen, 5, dividerLine());
         appendRow(screen, 6, statusLine());
         appendRow(screen, 7, dividerLine());
-        appendRow(screen, SEAT_TITLE_ROW, CYAN + BOLD
-            + center("COMPUTER SEATS") + RESET);
-        appendComputerRows(screen, computerLayout);
+        appendRow(screen, SEAT_TITLE_ROW, CYAN + BOLD + center("COMPUTER SEATS") + RESET);
+        appendComputerRows(screen, computerInventory);
         appendRow(screen, SIMULATION_ROW, !system.isSimulated() ? "" : simulationLine());
         appendRow(screen, CONTENT_ROW - 1, dividerLine());
 
-        // Never restrict the terminal scrolling region. A restricted region
-        // can hide the first rows of a table in some IDE terminals.
         System.out.print(screen.toString());
         clearScreen();
     }
 
     void clearScreen() {
-        synchronized (system.sessions) {
+        synchronized (system.sessionLock()) {
             if (liveTerminal) System.out.print(resultScreen ? "\u001B[2J\u001B[H" : "\u001B[" + CONTENT_ROW + ";1H\u001B[J");
             System.out.flush();
         }
     }
 
     void openResultScreen() {
-        synchronized (system.sessions) {
+        synchronized (system.sessionLock()) {
             resultScreen = true;
             if (liveTerminal) System.out.print(RESET + "\u001B[r\u001B[?6l\u001B[2J\u001B[H");
             else System.out.println();
@@ -180,18 +169,11 @@ public class Dashboard {
         }
     }
 
-    void renderResult(String text) {
-        synchronized (system.sessions) {
-            openResultScreen();
-            printUI(text + "\n");
-        }
-    }
-
-    void restoreDashboard(ComputerLayout computerLayout) {
-        synchronized (system.sessions) {
+    void restoreDashboard(ComputerInventory computerInventory) {
+        synchronized (system.sessionLock()) {
             if (resultScreen) {
                 resultScreen = false;
-                initializeScreen(computerLayout);
+                initializeScreen(computerInventory);
             }
         }
     }
@@ -201,60 +183,79 @@ public class Dashboard {
     }
 
 
-    // Generate computer layout with overdue status and formatting
-    private String[] getDisplayRows(
-            ComputerLayout computerLayout,
-            List<ComputerSession> sessions,
-            LocalDateTime now) {
+    private static final int[][] SEAT_LAYOUT = {
+        {1, 2, 3, 4, 0, 5, 6, 7, 8},
+        {9, 10, 11, 12, 0, 13, 14, 15, 16},
+        {17, 18, 19, 20, 0, 21, 22, 23, 24},
+        {25, 26, 27, 28, 0, 0, 0, 0, 0},
+        {29, 30, 31, 32, 0, 0, 0, 0, 0}
+    };
 
-        String[] rows = computerLayout.getPinnedLayoutRows();
-
+    private static boolean[] overdueSeats(List<ComputerSession> sessions, LocalDateTime now) {
+        boolean[] overdue = new boolean[ComputerInventory.TOTAL_COMPUTERS + 1];
         for (ComputerSession session : sessions) {
-            if (session.getActualTimeOut() == null
-                    && session.isOverdue(now)) {
-
-                String seat = String.format(
-                    "%02d", session.getComputer().getSeatNumber());
-
-                for (int i = 0; i < rows.length; i++) {
-                    rows[i] = rows[i].replace(
-                        BOLD + RED + seat + RESET,
-                        BOLD + MAGENTA + seat + RESET
-                    );
-                }
+            if (!session.isCompleted() && session.isOverdue(now)) {
+                overdue[session.getComputer().getSeatNumber()] = true;
             }
         }
+        return overdue;
+    }
 
-        for (int i = 0; i < rows.length; i++) {
-            rows[i] = rows[i]
-                .replace("]      [", "]            [")
-                .replace("] [", "][")
-                .stripTrailing()
+    private static String[] liveRows(ComputerInventory layout, List<ComputerSession> sessions, LocalDateTime now) {
+        boolean[] overdue = overdueSeats(sessions, now);
+        String[] rows = new String[SEAT_LAYOUT.length];
+        for (int r = 0; r < SEAT_LAYOUT.length; r++) {
+            StringBuilder line = new StringBuilder("      ");
+            for (int seat : SEAT_LAYOUT[r]) {
+                if (seat == 0) {
+                    line.append("     ");
+                    continue;
+                }
+                String color = overdue[seat] ? MAGENTA : switch (layout.getComputerBySeat(seat).getStatus()) {
+                    case AVAILABLE -> GREEN;
+                    case IN_USE -> RED;
+                    case MAINTENANCE -> YELLOW;
+                };
+                line.append("[").append(BOLD).append(color).append(String.format(Locale.ENGLISH, "%02d", seat)).append(RESET).append("] ");
+            }
+            rows[r] = line.toString().replace("]      [", "]            [")
+                .replace("] [", "][").stripTrailing()
                 .replace("[" + BOLD, WHITE + "[" + BOLD)
                 .replace(RESET + "]", RESET + WHITE + "]" + RESET);
         }
-
         return rows;
     }
 
-    private void appendComputerRows(
-            StringBuilder output, ComputerLayout computerLayout) {
-
-        String[] rows = getDisplayRows(
-            computerLayout, system.sessions, system.sessionNow());
-
-        for (int i = 0; i < rows.length; i++)
-            appendRow(output, SEAT_ROW + 2 * i, rows[i]);
+    private static String plainRows(ComputerInventory layout, List<ComputerSession> sessions, LocalDateTime now) {
+        boolean[] overdue = overdueSeats(sessions, now);
+        StringBuilder rows = new StringBuilder();
+        for (int seat = 1; seat <= ComputerInventory.TOTAL_COMPUTERS; seat++) {
+            String mark = overdue[seat] ? "D" : switch (layout.getComputerBySeat(seat).getStatus()) {
+                case AVAILABLE -> "A";
+                case IN_USE -> "O";
+                case MAINTENANCE -> "M";
+            };
+            rows.append(String.format(Locale.ENGLISH, "[%02d:%s] ", seat, mark));
+            if (seat % 8 == 0) rows.append("\n");
+        }
+        return rows.toString();
     }
 
-    void refreshComputerLayout(ComputerLayout computerLayout) {
+    private void appendComputerRows(StringBuilder output, ComputerInventory computerInventory) {
+        String[] rows = liveRows(computerInventory, system.getSessions(), system.sessionNow());
+
+        for (int i = 0; i < rows.length; i++){
+            appendRow(output, SEAT_ROW + 2 * i, rows[i]);
+        }
+    }
+
+    void refreshComputerLayout(ComputerInventory computerInventory) {
         if (!liveTerminal) return;
-        synchronized (system.sessions) {
+        synchronized (system.sessionLock()) {
             if (resultScreen) return;
             StringBuilder update = new StringBuilder("\u001B[s");
-            appendComputerRows(update, computerLayout);
-            appendRow(update, SIMULATION_ROW,
-                !system.isSimulated() ? "" : simulationLine());
+            appendComputerRows(update, computerInventory);
+            appendRow(update, SIMULATION_ROW,!system.isSimulated() ? "" : simulationLine());
             System.out.print(update.append("\u001B[u").toString());
             System.out.flush();
         }
@@ -276,29 +277,15 @@ public class Dashboard {
         return String.format(Locale.ENGLISH, "%-33s%s", left, right);
     }
 
-    void displayDashboard(ComputerLayout computerLayout) {
+    void displayDashboard(ComputerInventory computerInventory) {
         clearScreen();
-        refreshComputerLayout(computerLayout);
+        refreshComputerLayout(computerInventory);
         if (!liveTerminal) {
-            printUI("\n" + dividerLine() + "\n" + center("ADNU | ELECTRONIC RESOURCES CENTER")
-                + "\n" + dividerLine() + "\n" + clockLine() + "\n");
+            printUI("\n" + dividerLine() + "\n" + center("ADNU | ELECTRONIC RESOURCES CENTER") + "\n" + dividerLine() + "\n" + clockLine() + "\n");
             if (system.isSimulated()) printUI(simulationLine() + "\n");
+
             printUI(statusLine() + "\n" + center("COMPUTER SEATS") + "\n");
-            // In plain consoles label each seat explicitly because colors are not available.
-            StringBuilder seats = new StringBuilder();
-            for (int i = 1; i <= 32; i++) {
-                Computer computer = computerLayout.getCompSeat(i);
-                String status = computer.getStatus().name();
-                for (ComputerSession session : system.sessions) {
-                    if (session.getActualTimeOut() == null && session.getComputer() == computer
-                        && session.isOverdue(system.sessionNow())) status = "OVERDUE";
-                }
-                String mark = status.equals("AVAILABLE") ? "A" : status.equals("IN_USE") ? "O"
-                    : status.equals("OVERDUE") ? "D" : "M";
-                seats.append(String.format(Locale.ENGLISH, "[%02d:%s] ", i, mark));
-                if (i % 8 == 0) seats.append("\n");
-            }
-            printUI(seats + "A=Available O=Occupied M=Maintenance D=Overdue\n");
+            printUI(plainRows(computerInventory, system.getSessions(), system.sessionNow()) + "A=Available O=Occupied M=Maintenance D=Overdue\n");
         }
 
         String line = dividerLine();
@@ -332,7 +319,6 @@ public class Dashboard {
             default:
                 color = WHITE;
         }
-        return color + String.format(Locale.ENGLISH, "%-" + width + "s", status)
-            + RESET + WHITE;
+        return color + String.format(Locale.ENGLISH, "%-" + width + "s", status) + RESET + WHITE;
     }
 }
