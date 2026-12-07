@@ -20,15 +20,19 @@ public class PhotocopyService extends DocumentService {
         }
     }
 
-    private String validateOptions(String type, String size) {
+    // removed the validateOptions (minerge here sa setCopyOptions)
+    public final String setCopyOptions(String type, String size) {
 
         if (!BLACK_AND_WHITE.equals(type) && !COLORED.equals(type)) {
             return "Photocopy type must be BLACK_AND_WHITE or COLORED.";
         }
 
-        if (!DocumentService.SHORT.equals(size) && !DocumentService.A4.equals(size)) {
+        if (!SHORT.equals(size) && !A4.equals(size)) {
             return "Photocopy paper size must be SHORT or A4.";
         }
+
+        this.photocopyType = type;
+        this.paperSize = size;
 
         return "";
     }
@@ -39,20 +43,6 @@ public class PhotocopyService extends DocumentService {
 
     public String getPaperSize() {
         return paperSize;
-    }
-
-    public final String setCopyOptions(String type, String size) {
-
-        String error = validateOptions(type, size);
-
-        if (!error.isEmpty()) {
-            return error;
-        }
-
-        this.photocopyType = type;
-        this.paperSize = size;
-
-        return "";
     }
 
     public double getRate() {
