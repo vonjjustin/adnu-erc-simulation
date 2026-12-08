@@ -4,8 +4,6 @@ import transactions.Charge;
 import java.time.LocalDate;
 
 public abstract class DocumentService extends Charge {
-    public enum ColorMode { BLACK_AND_WHITE, COLORED }
-    public enum CopyPaperSize { SHORT, A4 }
     public static final String BLACK_AND_WHITE = "BLACK_AND_WHITE", COLORED = "COLORED";
     public static final String SHORT = "SHORT", A4 = "A4";
 

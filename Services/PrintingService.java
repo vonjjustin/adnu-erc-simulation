@@ -1,11 +1,10 @@
 package services;
 
 public class PrintingService extends DocumentService {
-    public enum ColorCoverage { NONE, MINIMUM, HALF, FULL }
     public static final String NONE = "NONE", MINIMUM = "MINIMUM", HALF = "HALF", FULL = "FULL";
     private static final double BLACK_AND_WHITE_RATE = 2.00, COLORED_MINIMUM_RATE = 3.00, COLORED_HALF_RATE = 6.00, COLORED_FULL_RATE = 10.00;
-    private final ColorMode printingType;
-    private final ColorCoverage colorCoverage;
+    private final String printingType;
+    private final String colorCoverage;
 
     public PrintingService(String chargeId, String printingType, String colorCoverage, int pageCount) {
         this(chargeId, printingType, colorCoverage, pageCount, java.time.LocalDate.now(java.time.ZoneId.of("Asia/Manila")));
@@ -16,16 +15,16 @@ public class PrintingService extends DocumentService {
         String coverage = BLACK_AND_WHITE.equals(printingType) ? NONE : colorCoverage;
         rateFor(printingType, coverage);
 
-        this.printingType = ColorMode.valueOf(printingType);
-        this.colorCoverage = ColorCoverage.valueOf(coverage);
+        this.printingType = printingType;
+        this.colorCoverage = coverage;
     }
 
-    public String getPrintingType() { 
-        return printingType.name(); 
+    public String getPrintingType() {
+        return printingType;
     }
 
-    public String getColorCoverage() { 
-        return colorCoverage.name(); 
+    public String getColorCoverage() {
+        return colorCoverage;
     }
 
     public static double rateFor(String type, String coverage) {
@@ -39,5 +38,7 @@ public class PrintingService extends DocumentService {
     }
 
     @Override
-    public double getRate() { return rateFor(printingType.name(), colorCoverage.name()); }
+    public double getRate() {
+        return rateFor(printingType, colorCoverage);
+    }
 }
