@@ -6,7 +6,7 @@ This guide provides a short demonstration and manual test cases for the ADNU ERC
 java -cp out app.ERCSystem --plain --start=2026-12-10T09:00
 ```
 
-Use fictional student IDs, such as `DEMO-001`. Restart the program for each independent scenario unless the steps specify otherwise. All records reset on exit. Press Enter whenever prompted to continue.
+Restart the program for each independent scenario unless the steps specify otherwise. All records reset on exit. Press Enter whenever prompted to continue.
 
 ## Quick Demonstration
 
