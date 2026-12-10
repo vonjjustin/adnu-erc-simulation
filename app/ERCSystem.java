@@ -22,8 +22,6 @@ public final class ERCSystem {
     }
 
     private volatile long simulatedMinutes = 0;
-    private static final int MAX_ADVANCE_MINUTES = 1440;
-    private static final long MAX_SIMULATION_MINUTES = 30L * 1440;
     private final List<ComputerSession> sessions = new ArrayList<>();
     private final Object sessionLock = new Object();
     private int nextAction = 1;
@@ -445,8 +443,6 @@ public final class ERCSystem {
                         case 6:
                             int minutes = readInt(scanner, "Minutes to advance: ");
                             if (minutes <= 0) throw new IllegalArgumentException("Enter positive minutes.");
-                            if (minutes > MAX_ADVANCE_MINUTES) throw new IllegalArgumentException("Enter 1-1440 minutes per advance.");
-                            if (simulatedMinutes + minutes > MAX_SIMULATION_MINUTES) throw new IllegalArgumentException("Maximum clock advancement is 30 days per run.");
                             simulatedMinutes += minutes;
                             dashboard.refreshComputerLayout(computerInventory);
                             System.out.println("Simulated session time: " + sessionNow().format(CLOCK_FORMAT));
