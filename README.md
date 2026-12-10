@@ -101,6 +101,7 @@ Enter the corresponding number and press Enter. Follow the prompts in each subme
 | Renewal | Before the current deadline; extends to up to 120 minutes from renewal time, capped at closing |
 | Seat transfer | Before the current deadline; starts a new seat-use interval, capped at closing, within the same session record |
 | Overtime penalty | PHP 10 once overdue, plus PHP 10 for every full hour beyond the deadline |
+| Clock advancement | 1–1,440 minutes per operation; up to 30 days of total advancement per run |
 
 The dashboard distinguishes available, occupied, maintenance, and overdue seats. A seat remains occupied until its session is ended. At the exact deadline, there is no overtime charge, but renewal and transfer are no longer allowed.
 
