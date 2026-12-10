@@ -43,7 +43,3 @@ These are expected outcomes derived from the source code. They are a checklist f
 | TC-18 | Invalid clock advance | Enter 0 or 1441 under Advance Clock | Error; time unchanged |
 | TC-19 | Reports | Complete a paid service and inspect Document Services Report | Paid record and revenue shown |
 | TC-20 | Exit and restart | Create a session, exit, then relaunch | Previous session records no longer present |
-
-## Verification Notes
-
-The source files in the supplied ZIP compiled successfully using OpenJDK 21 with `javac --release 17`. A plain-console startup and exit, session creation, clock advancement, overdue session completion, penalty payment, black-and-white printing payment, and opening both report screens were exercised successfully. The remaining scenarios above are provided for manual verification; this is not a full automated test suite.
