@@ -13,6 +13,7 @@ public abstract class Charge implements Chargeable {
         if (owner != null) {
             throw new IllegalArgumentException("Charge already belongs to a transaction.");
         }
+        
         owner = transaction;
     }
 
