@@ -10,7 +10,10 @@ public abstract class Charge implements Chargeable {
     private Transaction owner;
 
     final void attachTo(Transaction transaction) {
-        if (owner != null) throw new IllegalArgumentException("Charge already belongs to a transaction.");
+        if (owner != null) {
+            throw new IllegalArgumentException("Charge already belongs to a transaction.");
+        }
+        
         owner = transaction;
     }
 
