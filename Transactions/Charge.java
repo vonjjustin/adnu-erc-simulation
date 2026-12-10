@@ -14,9 +14,13 @@ public abstract class Charge implements Chargeable {
         owner = transaction;
     }
 
-    static double costOf(Chargeable charge) { return charge.calculateCost(); }
+    static double costOf(Chargeable charge) { 
+        return charge.calculateCost(); 
+    }
 
-    final boolean isAttached() { return owner != null; }
+    final boolean isAttached() { 
+        return owner != null; 
+    }
     
     protected Charge(String chargeId, String description) {
         if (chargeId == null || chargeId.trim().isEmpty()) {
@@ -24,7 +28,9 @@ public abstract class Charge implements Chargeable {
         }
         
         this.chargeId = chargeId.trim();
-        if (description == null || description.isBlank()) throw new IllegalArgumentException("Charge description is required.");
+        if (description == null || description.isBlank()){
+            throw new IllegalArgumentException("Charge description is required.");
+        }
         this.description = description.trim();
     }
     
