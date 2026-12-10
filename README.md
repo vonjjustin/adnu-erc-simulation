@@ -26,8 +26,6 @@ The project was developed as a final requirement for **CSMC211 – Object-Orient
 - A terminal or command prompt; an ANSI-compatible terminal is recommended for the live dashboard
 - Git (optional, for cloning the repository)
 
-No external libraries, database, Maven, or Gradle installation is required.
-
 ### Installation
 
 Clone the repository and open its root directory:
@@ -204,5 +202,5 @@ See [TESTING.md](TESTING.md) for a quick demonstration and manual test scenarios
 
 **Course:** CSMC211 – Object-Oriented Programming & Design  
 **Institution:** Ateneo de Naga University  
-**Project:** ADNU ERC Simulation System  
-**Development:** CSMC211 project team
+**Project:** ADNU ERC Simulation System
+**Development:** Created by the Project Team (Dave Joshua P. Esperida, Von Justin L. Estayani, Jared Matthieu D Flores, Tresha Mae B. Labrador)
