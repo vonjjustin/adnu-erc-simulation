@@ -202,4 +202,4 @@ See [TESTING.md](TESTING.md) for a quick demonstration and manual test scenarios
 **Course:** CSMC211 – Object-Oriented Programming & Design  
 **Institution:** Ateneo de Naga University  
 **Project:** ADNU ERC Simulation System  
-**Development:** Created by the Project Team (Dave Joshua P. Esperida, Von Justin L. Estayani, Jared Matthieu D Flores, Tresha Mae B. Labrador)
+**Development:** Created by the Project Team (Dave Joshua P. Esperida, Von Justin L. Estayani, Jared Matthieu D. Flores, Tresha Mae B. Labrador)
