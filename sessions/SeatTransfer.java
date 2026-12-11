@@ -1,7 +1,6 @@
 package sessions;
 
 import resources.Computer;
-
 import java.time.LocalDateTime;
 
 public class SeatTransfer extends SessionAction {
@@ -11,7 +10,10 @@ public class SeatTransfer extends SessionAction {
     public SeatTransfer(String actionId, LocalDateTime actionTime, Computer previousComputer, Computer newComputer) {
         super(actionId, actionTime);
 
-        if (previousComputer == null || newComputer == null) throw new IllegalArgumentException("Both computers are required.");
+        if (previousComputer == null || newComputer == null) {
+            throw new IllegalArgumentException("Both computers are required.");
+        }
+        
         this.previousComputer = previousComputer;
         this.newComputer = newComputer;
     }
