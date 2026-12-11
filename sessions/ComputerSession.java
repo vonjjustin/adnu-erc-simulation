@@ -3,7 +3,6 @@ package sessions;
 import resources.Computer;
 import resources.Student;
 import transactions.Penalty.PenaltyReason;
-
 import java.time.LocalDateTime;
 import java.time.Duration;
 import java.time.LocalTime;
@@ -50,14 +49,16 @@ public class ComputerSession {
             throw new IllegalStateException("The ERC is currently closed.");
         }
 
-        if (sessionId == null || sessionId.isBlank()) throw new IllegalArgumentException("Session ID is required.");
+        if (sessionId == null || sessionId.isBlank()) {
+            throw new IllegalArgumentException("Session ID is required.");
+        }
+        
         this.sessionId = sessionId.trim();
         this.student = student;
         this.computer = computer;
         this.startTime = startTime;
         this.currentSeatStartTime = startTime;
         this.lastEventTime = startTime;
-
         this.scheduledEndTime = calculateDeadline(startTime);
 
         if (!computer.occupyForSession(ownershipToken)) {
@@ -163,7 +164,7 @@ public class ComputerSession {
 
     public String getStatus(LocalDateTime currentTime) {
         SessionStatus status = getSessionStatus(currentTime);
-        // Keep the original display label at the exact deadline; actions still reject expiration.
+        
         return status == SessionStatus.EXPIRED ? SessionStatus.ACTIVE.name() : status.name();
     }
 
