@@ -76,13 +76,29 @@ public class ERCMenu {
         catch (NumberFormatException e) { return -1; }
     }
 
-    private boolean back(int choice) { return choice == 0 || choice == -2; }
-    private void error(String text) { dashboard.printUI(RED + text + RESET + "\n"); }
-    private void success(String text) { dashboard.printUI(GREEN + text + RESET + "\n"); }
-    private void screen() { dashboard.openResultScreen(); }
-    private static String money(double amount) { return String.format(Locale.ENGLISH, "PHP %.2f", amount); }
+    private boolean back(int choice) { 
+        return choice == 0 || choice == -2; 
+    }
+    
+    private void error(String text) { 
+        dashboard.printUI(RED + text + RESET + "\n"); 
+    }
+    
+    private void success(String text) { 
+        dashboard.printUI(GREEN + text + RESET + "\n"); 
+    }
+    
+    private void screen() { 
+        dashboard.openResultScreen(); 
+    }
+    
+    private static String money(double amount) { 
+        return String.format(Locale.ENGLISH, "PHP %.2f", amount); 
+    }
+    
     private boolean serviceOpen() {
         if (system.isOpen(system.sessionNow())) return true;
+        
         error("The ERC is currently CLOSED. Document Services are unavailable.");
         return false;
     }
@@ -90,12 +106,20 @@ public class ERCMenu {
     public void documentServices() {
         while (true) {
             screen();
-            if (!serviceOpen()) { dashboard.pause(input); return; }
+            if (!serviceOpen()) { 
+                dashboard.pause(input); 
+                return; 
+            }
+            
             menu("DOCUMENT SERVICES - DO YOU HAVE PAPER?", new String[]{"[1]", "Yes"}, new String[]{"[2]", "No"}, new String[]{"[0]", "Back to Dashboard"});
             int paper = number("Select option: ");
             if (back(paper)) return;
             screen();
-            if (!serviceOpen()) { dashboard.pause(input); return; }
+            
+            if (!serviceOpen()) { 
+                dashboard.pause(input); return; 
+            }
+            
             if (paper == 2) {
                 paperPurchase();
             } else if (paper == 1) {
@@ -114,6 +138,7 @@ public class ERCMenu {
                     default: error("Invalid document service.");
                 }
             } else error("Invalid option.");
+            
             if (!dashboard.pause(input)) return;
         }
     }
@@ -121,23 +146,35 @@ public class ERCMenu {
     private int pages() {
         int count = number("Number of pages (0 to cancel): ");
         if (back(count)) return 0;
+        
         String message = DocumentService.checkPageCount(count);
         if (!message.isEmpty()) { error(message); return 0; }
         return count;
     }
 
     private void printing() {
-        if (!system.getPrinter().isAvailable()) { error("Printer is unavailable: " + system.getPrinter().getStatus()); return; }
+        if (!system.getPrinter().isAvailable()) { 
+            error("Printer is unavailable: " + system.getPrinter().getStatus()); 
+            return; 
+        }
+        
         table("PRINTING SERVICES", new String[]{"Option", "Printing Type", "Rate / Page"},
             new String[]{"[1]", "Black & White", money(PrintingService.rateFor(DocumentService.BLACK_AND_WHITE, PrintingService.NONE))}, new String[]{"[2]", "Colored - Minimum", money(PrintingService.rateFor(DocumentService.COLORED, PrintingService.MINIMUM))},
             new String[]{"[3]", "Colored - Half", money(PrintingService.rateFor(DocumentService.COLORED, PrintingService.HALF))}, new String[]{"[4]", "Colored - Full", money(PrintingService.rateFor(DocumentService.COLORED, PrintingService.FULL))},
             new String[]{"[0]", "Back", "-"});
+        
         int choice = number("Select printing type: ");
         if (back(choice)) return;
-        if (choice < 1 || choice > 4) { error("Invalid printing type."); return; }
+        
+        if (choice < 1 || choice > 4) { 
+            error("Invalid printing type."); 
+            return; 
+        }
+        
         String type = choice == 1 ? DocumentService.BLACK_AND_WHITE : DocumentService.COLORED;
         String[] coverage = {PrintingService.NONE, PrintingService.MINIMUM, PrintingService.HALF, PrintingService.FULL};
         int count = pages();
+        
         if (count == 0) return;
         screen();
         processService(new PrintingService(system.nextChargeId("PRINT"), type, coverage[choice - 1], count, system.sessionNow().toLocalDate()));
@@ -146,6 +183,7 @@ public class ERCMenu {
     private void scanning() {
         table("SCANNING SERVICES", new String[]{"Service", "Rate / Page"}, new String[]{"Document Scanning", money(ScanningService.RATE_PER_PAGE)});
         int count = pages();
+        
         if (count == 0) return;
         screen();
         processService(new ScanningService(system.nextChargeId("SCAN"), count, system.sessionNow().toLocalDate()));
@@ -155,12 +193,22 @@ public class ERCMenu {
         table("PHOTOCOPY SERVICES", new String[]{"Option", "Photocopy Type", "Rate / Page"}, new String[]{"[1]", "Black & White", money(PhotocopyService.rateFor(DocumentService.BLACK_AND_WHITE))}, new String[]{"[2]", "Colored", money(PhotocopyService.rateFor(DocumentService.COLORED))}, new String[]{"[0]", "Back", "-"});
         int choice = number("Select photocopy type: ");
         if (back(choice)) return;
-        if (choice != 1 && choice != 2) { error("Invalid photocopy type."); return; }
+        
+        if (choice != 1 && choice != 2) { 
+            error("Invalid photocopy type."); 
+            return; 
+        }
+        
         screen();
         menu("PHOTOCOPY PAPER SIZE", new String[]{"[1]", "Short"}, new String[]{"[2]", "A4"}, new String[]{"[0]", "Back"});
         int size = number("Select paper size: ");
         if (back(size)) return;
-        if (size != 1 && size != 2) { error("Invalid paper size."); return; }
+        
+        if (size != 1 && size != 2) { 
+            error("Invalid paper size."); 
+            return; 
+        }
+        
         int count = pages();
         if (count == 0) return;
         screen();
@@ -171,21 +219,45 @@ public class ERCMenu {
         while (true) {
             String id = read("Student ID (0 to cancel): ");
             if (id == null || id.equals("0")) return null;
-            if (id.isEmpty()) { error("Student ID is required."); continue; }
-            try { return system.getOrCreateStudent(id); }
-            catch (IllegalArgumentException e) { error(e.getMessage()); }
+            
+            if (id.isEmpty()) { 
+                error("Student ID is required."); 
+                continue; 
+            }
+            
+            try { 
+                return system.getOrCreateStudent(id); 
+            }
+                
+            catch (IllegalArgumentException e) { 
+                error(e.getMessage()); 
+            }
         }
     }
 
     private void processService(DocumentService service) {
         if (!serviceOpen()) return;
+        
         Student student = readStudent();
         if (student == null || !serviceOpen()) return;
+        
         Transaction transaction = system.createTransaction(student, service);
         Printer printer = service instanceof PrintingService ? system.getPrinter() : null;
-        if (!collectPayment(transaction, true, printer)) { transaction.cancel(); error("Service cancelled; no payment collected."); return; }
-        try { animateProcessing(service.getDescription()); }
-        finally { if (printer != null) printer.finishPrint(); }
+        
+        if (!collectPayment(transaction, true, printer)) { 
+            transaction.cancel(); 
+            error("Service cancelled; no payment collected."); 
+            return;
+        }
+        
+        try { 
+            animateProcessing(service.getDescription()); 
+        }
+            
+        finally { 
+            if (printer != null) printer.finishPrint(); 
+        }
+        
         screen();
         success(service.getDescription() + " completed successfully!");
         receipt(transaction);
@@ -203,34 +275,49 @@ public class ERCMenu {
 
     private void paperPurchase() {
         if (!serviceOpen()) return;
+        
         PaperSize[] sizes = PaperSize.values();
         String[][] rows = new String[sizes.length + 1][];
+        
         for (int i = 0; i < sizes.length; i++) {
             PaperSize size = sizes[i];
             rows[i] = new String[]{"[" + (i + 1) + "]", size.getLabel(), String.valueOf(size.getSheetsPerBundle()), money(size.getBundlePrice())};
         }
+        
         rows[sizes.length] = new String[]{"[0]", "Back", "-", "-"};
         table("PAPER PURCHASE", new String[]{"Option", "Paper Size", "Bundle Sheets", "Per Bundle"}, rows);
         int choice = number("Select paper size: ");
         if (back(choice)) return;
-        if (choice < 1 || choice > sizes.length) { error("Invalid paper size."); return; }
+        
+        if (choice < 1 || choice > sizes.length) { 
+            error("Invalid paper size."); 
+            return; 
+        }
+        
         PaperSize size = sizes[choice - 1];
         screen();
         if (!serviceOpen()) return;
         table("PAPER PURCHASE", new String[]{"Paper Size", "Bundle Sheets", "Per Bundle"}, new String[]{size.getLabel(), String.valueOf(size.getSheetsPerBundle()), money(size.getBundlePrice())});
         int quantity = number("Number of bundles (0 to cancel): ");
         if (back(quantity)) return;
-        if (quantity < 1) { error("Quantity must be positive."); return; }
+        
+        if (quantity < 1) { 
+            error("Quantity must be positive."); 
+            return; 
+        }
+        
         screen();
         if (!serviceOpen()) return;
         Student student = readStudent();
         if (student == null || !serviceOpen()) return;
         Transaction transaction = system.createTransaction(student, new PaperPurchase(system.nextChargeId("PAPER"), size, quantity));
+        
         if (!collectPayment(transaction, true)) {
             transaction.cancel();
             error("Paper purchase cancelled.");
             return;
         }
+        
         screen();
         success("Paper purchase completed. Select YES in Document Services to continue with a service.");
         receipt(transaction);
@@ -239,20 +326,35 @@ public class ERCMenu {
     public void penaltySettlement() {
         List<Transaction> pending = system.getPendingPenalties();
         List<String[]> rows = new ArrayList<>();
+        
         for (int i = 0; i < pending.size(); i++) {
             Transaction tx = pending.get(i);
             Penalty penalty = tx.getCharges().stream().filter(c -> c instanceof Penalty p && p.getStatus() == Penalty.PenaltyStatus.UNPAID).map(c -> (Penalty) c).findFirst().orElseThrow();
             rows.add(new String[]{"[" + (i+1) + "]", tx.getStudent().getStudentId(), penalty.getRelatedSessionId(), money(tx.calculateTotal())});
         }
+        
         table("PENALTY SETTLEMENT - UNPAID PENALTIES", new String[]{"Option", "Student ID", "Session ID", "Penalty"}, rows.toArray(new String[0][]));
-        if (pending.isEmpty()) { System.out.println("No unpaid penalties."); return; }
+        if (pending.isEmpty()) { 
+            System.out.println("No unpaid penalties."); 
+            return; 
+        }
+        
         System.out.println("[0] Back to Dashboard");
         int choice = number("Select penalty number: ");
         if (back(choice)) return;
-        if (choice < 1 || choice > pending.size()) { error("Invalid penalty selection."); return; }
+        
+        if (choice < 1 || choice > pending.size()) { 
+            error("Invalid penalty selection."); 
+            return; 
+        }
+        
         screen();
         Transaction tx = pending.get(choice-1);
-        if (collectPayment(tx, false)) { screen(); success("Penalty settled."); receipt(tx); }
+        
+        if (collectPayment(tx, false)) { 
+            screen(); 
+            success("Penalty settled."); receipt(tx); 
+        }
         else error("Payment cancelled. Penalty remains unpaid.");
     }
 
@@ -262,20 +364,29 @@ public class ERCMenu {
 
     private boolean collectPayment(Transaction tx, boolean sale, Printer printer) {
         List<String[]> rows = new ArrayList<>();
+        
         for (Charge charge : tx.getCharges()) rows.add(new String[]{charge.getDescription(), money(charge.calculateCost())});
         rows.add(new String[]{"TOTAL DUE", money(tx.calculateTotal())});
         table("PAYMENT - " + tx.getTransactionId() + " / " + tx.getStudent().getStudentId(), new String[]{"Charge", "Amount"}, rows.toArray(new String[0][]));
+        
         while (true) {
             if (sale && !serviceOpen()) return false;
             String value = read("Amount tendered (0 to cancel): ");
             if (value == null) return false;
+            
             try {
-                if (!value.matches("[0-9]+(?:\\.[0-9]{1,2})?")) throw new IllegalArgumentException("Enter a nonnegative amount with at most two decimal places.");
+                if (!value.matches("[0-9]+(?:\\.[0-9]{1,2})?")) {
+                    throw new IllegalArgumentException("Enter a nonnegative amount with at most two decimal places.");
+                }
+                
                 double tendered = Double.parseDouble(value);
                 if (tendered == 0) return false;
                 if (sale && !serviceOpen()) return false;
-                // Reserve the printer only for the final payment attempt and processing.
-                if (printer != null && !printer.startPrint()) { error("Printer is unavailable."); return false; }
+                
+                if (printer != null && !printer.startPrint()) { 
+                    error("Printer is unavailable."); return false; 
+                }
+                
                 boolean paid = false;
                 try {
                     tx.processPayment(tendered);
@@ -284,7 +395,9 @@ public class ERCMenu {
                 } finally {
                     if (printer != null && !paid) printer.finishPrint();
                 }
-            } catch (IllegalArgumentException e) { error("Invalid payment: " + e.getMessage()); }
+            } catch (IllegalArgumentException e) { 
+                error("Invalid payment: " + e.getMessage()); 
+            }
         }
     }
 
@@ -342,17 +455,24 @@ public class ERCMenu {
     private void manageComputers() {
         int half = ComputerInventory.TOTAL_COMPUTERS / 2;
         String[][] rows = new String[half][4];
+        
         for (int i = 0; i < ComputerInventory.TOTAL_COMPUTERS; i++) {
             Computer computer = system.getComputerInventory().getComputerBySeat(i+1);
             int r = i % half, c = (i / half) * 2;
             rows[r][c] = String.format("[%02d]", i+1);
             rows[r][c+1] = computer.getStatus().name();
         }
+        
         table("COMPUTER RESOURCE STATUS", new String[]{"Seat", "Status", "Seat", "Status"}, rows);
         int seat = number("Select seat number (0 to return): ");
         if (back(seat)) return;
+        
         Computer computer = system.getComputerInventory().getComputerBySeat(seat);
-        if (computer == null) { error("Seat must be from 1 to " + ComputerInventory.TOTAL_COMPUTERS + "."); return; }
+        if (computer == null) { 
+            error("Seat must be from 1 to " + ComputerInventory.TOTAL_COMPUTERS + "."); 
+            return; 
+        }
+        
         screen();
         manageResource(computer);
     }
@@ -366,7 +486,12 @@ public class ERCMenu {
         menu("UPDATE RESOURCE STATUS", new String[]{"[1]", "Set Maintenance / Unavailable"}, new String[]{"[2]", "Set Available"}, new String[]{"[0]", "Back"});
         int choice = number("Select option: ");
         if (back(choice)) return;
-        if (choice != 1 && choice != 2) { error("Invalid status selection."); return; }
+        
+        if (choice != 1 && choice != 2) { 
+            error("Invalid status selection."); 
+            return; 
+        }
+        
         try {
             synchronized (system.sessionLock()) {
                 if (choice == 1) resource.setMaintenance();
@@ -385,6 +510,7 @@ public class ERCMenu {
             int choice = number("Select report: ");
             if (back(choice)) return;
             screen();
+            
             if (choice == 1) sessionReport();
             else if (choice == 2) serviceReport();
             else error("Invalid report selection.");
@@ -400,10 +526,12 @@ public class ERCMenu {
                 session.getStartTime().format(REPORT_TIME), session.getScheduledEndTime().format(REPORT_TIME),
                 session.getEndTime() == null ? "-" : session.getEndTime().format(REPORT_TIME), session.getStatus(now)});
         }
+        
         table("COMPUTER SESSIONS REPORT - ALL RECORDS", new String[]{"Session", "Student ID", "Seat", "Time In", "Expected Out", "Actual Out", "Status"}, rows.toArray(new String[0][]));
         System.out.println("Total sessions: " + rows.size());
         List<String[]> penalties = new ArrayList<>();
         double collected = 0, outstanding = 0;
+        
         for (Transaction tx : system.getTransactions()) {
             for (Charge charge : tx.getCharges()) if (charge instanceof Penalty penalty) {
                 penalties.add(new String[]{tx.getTransactionId(), tx.getStudent().getStudentId(), penalty.getRelatedSessionId(), money(penalty.calculateCost()), tx.getStatus().name()});
@@ -411,6 +539,7 @@ public class ERCMenu {
                 else if (tx.getStatus() == TransactionStatus.PENDING) outstanding += penalty.calculateCost();
             }
         }
+        
         table("SESSION PENALTY REPORT", new String[]{"Transaction", "Student ID", "Session", "Penalty", "Status"}, penalties.toArray(new String[0][]));
         table("PENALTY SUMMARY", new String[]{"Collected", "Outstanding"}, new String[]{money(collected), money(outstanding)});
     }
@@ -418,6 +547,7 @@ public class ERCMenu {
     private void serviceReport() {
         List<String[]> services = new ArrayList<>(), papers = new ArrayList<>();
         double serviceRevenue = 0, paperRevenue = 0;
+        
         for (Transaction tx : system.getTransactions()) {
             for (Charge charge : tx.getCharges()) {
                 if (charge instanceof DocumentService service) {
@@ -429,6 +559,7 @@ public class ERCMenu {
                 }
             }
         }
+        
         table("DOCUMENT SERVICES REPORT - ALL RECORDS", new String[]{"Transaction", "Student ID", "Service", "Date", "Pages", "Cost", "Status"}, services.toArray(new String[0][]));
         table("PAPER PURCHASE REPORT", new String[]{"Transaction", "Student ID", "Paper", "Bundles", "Cost", "Status"}, papers.toArray(new String[0][]));
         table("DOCUMENT SERVICES SUMMARY", new String[]{"Service Revenue", "Paper Revenue", "Total Collected"}, new String[]{money(serviceRevenue), money(paperRevenue), money(serviceRevenue+paperRevenue)});
