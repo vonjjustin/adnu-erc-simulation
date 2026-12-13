@@ -9,6 +9,7 @@ public class Computer extends ERCResource {
         if (seatNumber < 1 || seatNumber > ComputerInventory.TOTAL_COMPUTERS) {
             throw new IllegalArgumentException("Invalid seat number.");
         }
+        
         this.seatNumber = seatNumber;
     }
 
@@ -17,19 +18,28 @@ public class Computer extends ERCResource {
     }
 
     public synchronized void releaseComputer() {
-        if (sessionOwner != null) throw new IllegalStateException("End the owning session first.");
+        if (sessionOwner != null) {
+            throw new IllegalStateException("End the owning session first.");
+        }
+        
         release();
     }
 
     public synchronized boolean occupyForSession(Object owner) {
         java.util.Objects.requireNonNull(owner);
-        if (!acquire()) return false;
+        if (!acquire()) {
+            return false;
+        }
+        
         sessionOwner = owner;
         return true;
     }
 
     public synchronized void releaseForSession(Object owner) {
-        if (owner == null || owner != sessionOwner) throw new IllegalStateException("Not the owning session.");
+        if (owner == null || owner != sessionOwner) {
+            throw new IllegalStateException("Not the owning session.");
+        }
+
         sessionOwner = null;
         release();
     }
