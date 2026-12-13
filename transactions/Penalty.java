@@ -48,8 +48,11 @@ public class Penalty extends Charge {
             throw new IllegalArgumentException("Penalty amount must be positive and finite.");
         }
 
-        try { java.math.BigDecimal.valueOf(amount).setScale(2, java.math.RoundingMode.UNNECESSARY); }
-        catch (ArithmeticException e) { throw new IllegalArgumentException("Penalty amount must have at most two decimal places."); }
+        try { 
+            java.math.BigDecimal.valueOf(amount).setScale(2, java.math.RoundingMode.UNNECESSARY); 
+        } catch (ArithmeticException e) { 
+            throw new IllegalArgumentException("Penalty amount must have at most two decimal places."); 
+        }
         this.amount = amount;
         this.reason = reason;
         this.relatedSessionId = relatedSessionId.trim();
@@ -76,7 +79,9 @@ public class Penalty extends Charge {
         return relatedSessionId;
     }
 
-    public double getAssessedAmount() { return amount; }
+    public double getAssessedAmount() { 
+        return amount; 
+    }
 
     public PenaltyStatus getStatus() {
         return status;
@@ -97,13 +102,19 @@ public class Penalty extends Charge {
         changeStatus(PenaltyStatus.WAIVED); 
     }
 
-    void settleFromTransaction() { changeStatus(PenaltyStatus.PAID); }
-    void waiveFromTransaction() { changeStatus(PenaltyStatus.WAIVED); }
+    void settleFromTransaction() { 
+        changeStatus(PenaltyStatus.PAID); 
+    }
+    
+    void waiveFromTransaction() { 
+        changeStatus(PenaltyStatus.WAIVED); 
+    }
 
     private void changeStatus(PenaltyStatus target) {
         if(status != PenaltyStatus.UNPAID) {
             throw new IllegalStateException("Penalty " + getChargeId() + " is already " + status + ".");
         }
+        
         status = target;
     }
 
