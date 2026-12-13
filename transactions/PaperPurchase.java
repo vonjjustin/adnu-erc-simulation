@@ -63,7 +63,9 @@ public class PaperPurchase extends Charge {
         return bundleQuantity;
     }
 
-    public long getTotalSheets() { return (long) bundleQuantity * paperSize.getSheetsPerBundle(); }
+    public long getTotalSheets() { 
+        return (long) bundleQuantity * paperSize.getSheetsPerBundle(); 
+    }
 
     @Override
     public double calculateCost() {
