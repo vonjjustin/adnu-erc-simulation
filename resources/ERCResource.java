@@ -1,7 +1,6 @@
 package resources;
 
 public abstract class ERCResource {
-
     public enum ResourceStatus {
         AVAILABLE,
         IN_USE,
