@@ -195,7 +195,6 @@ See [TESTING.md](TESTING.md) for a quick demonstration and manual test scenarios
 - All records are stored in memory and reset when the program exits.
 - Document services and payments are simulated; no actual printer, scanner, payment gateway, or university database is connected.
 - Operations are performed manually through the console. There is no login system or multi-user interface.
-- Penalty waivers are supported by the transaction model but are not exposed in the console menu.
 
 ## Academic Context
 
