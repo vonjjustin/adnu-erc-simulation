@@ -159,8 +159,16 @@ adnu-erc-simulation/
 │   ├── PaperPurchase.java
 │   ├── Penalty.java
 │   └── Transaction.java
+├── uml-diagrams/
+│   ├── app.png
+│   ├── overall.png
+│   ├── resources.png
+│   ├── services.png
+│   ├── sessions.png
+│   └── transactions.png
 ├── .gitattributes
 ├── .gitignore
+├── manuscript.pdf
 ├── README.md
 └── TESTING.md
 ```
@@ -173,7 +181,18 @@ adnu-erc-simulation/
 | [`sessions`](sessions/) | Session lifecycle, time limits, renewals, and seat transfers |
 | [`transactions`](transactions/) | Charge calculation, paper purchases, penalties, payments, and transaction records |
 
-The system contains 20 Java source files. The package-private `Chargeable` interface is declared inside `transactions/Charge.java`; several classes also define nested enums.
+The system contains 20 Java source files: 16 concrete classes, 4 abstract classes, 1 interface, and 6 nested enums.
+
+## UML Class Diagrams
+
+| Package | Diagram |
+| --- | --- |
+| `overall` | [overall.png](uml-diagrams/overall.png) |
+| `app` | [app.png](uml-diagrams/app.png) |
+| `resources` | [resources.png](uml-diagrams/resources.png) |
+| `services` | [services.png](uml-diagrams/services.png) |
+| `sessions` | [sessions.png](uml-diagrams/sessions.png) |
+| `transactions` | [transactions.png](uml-diagrams/transactions.png) |
 
 ## Object-Oriented Design
 
@@ -187,7 +206,7 @@ The system contains 20 Java source files. The package-private `Chargeable` inter
 
 ## Testing
 
-See [TESTING.md](TESTING.md) for a quick demonstration and manual test scenarios covering sessions, resource availability, service rates, payments, penalties, and reports.
+See [TESTING.md](TESTING.md) for a quick demonstration and manual test scenarios covering sessions, resource availability, service rates, payments, penalties, and reports. All 20 manual test cases passed when run against the compiled program in `--plain` mode with a fixed `--start` time.
 
 ## Scope and Limitations
 
@@ -195,6 +214,9 @@ See [TESTING.md](TESTING.md) for a quick demonstration and manual test scenarios
 - All records are stored in memory and reset when the program exits.
 - Document services and payments are simulated; no actual printer, scanner, payment gateway, or university database is connected.
 - Operations are performed manually through the console. There is no login system or multi-user interface.
+- Page counts, bundle quantities, and payment amounts have no upper limit.
+
+See Chapter 5 of [manuscript.pdf](manuscript.pdf) for the full discussion of limitations and planned improvements.
 
 ## Academic Context
 
